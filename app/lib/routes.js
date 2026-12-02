@@ -35,7 +35,8 @@ export function createApi(app) {
     ['GET', /^\/api\/settings$/, async () => publicConfig(app.config)],
     ['PUT', /^\/api\/settings$/, async (_, b) => { app.setConfig(updateConfig(app.config, b)); return publicConfig(app.config); }],
     ['GET', /^\/api\/journal$/, async () => V.listJournal(app.vault)],
-    ['POST', /^\/api\/journal$/, async (_, b) => ({ path: V.createJournalTrade(app.vault, b) })],
+    ['POST', /^\/api\/journal$/, async (_, b) => { const p = V.createJournalTrade(app.vault, b); app.learnJournal().catch(() => {}); return { path: p }; }],
+    ['POST', /^\/api\/memory\/learn$/, async () => app.learnJournal()],
     // candles for the strategy chart: tf 1h (last ~300 hours) or 1d (last ~300 days)
     ['GET', /^\/api\/candles$/, async q => { const asset = String(q.get('asset') || ''), tf = q.get('tf') === '1h' ? '1h' : '1d', limit = Math.min(Number(q.get('limit')) || 300, 300);
       if (!validAsset(asset)) throw err(400, 'Invalid asset'); return { asset, tf, candles: tf === '1h' ? await getCandles(asset, limit) : await getDailyCandles(asset, limit) }; }],

@@ -125,6 +125,98 @@ export class App {
     return `${examples ? 'NOTE: the user has not logged any trade yet. These are the example paper tracks that ship with Kairos (rules-based, not the user\'s own decisions): use them only as a reference, never as the user\'s habits or psychology.\n\n' : ''}Journal stats${own.length && own.length < all.length ? ' (your own trades only; example trades left out)' : ''}: ${trades.length} trades, wins ${m.wins} / losses ${m.losses}, profit factor ${m.profitFactor ?? 'n/a (no losses yet)'}, total PnL ${m.totalPnl}, avg R ${m.avgR}, max drawdown ${m.maxDrawdownPct}%.\n\nRecent trades:\n${lines.join('\n') || '(no trades logged yet)'}\n\nStrategy and psychology notes:\n${extra || '(none)'}`;
   }
 
+  /* ---------- memory: each of your trades is read ONCE, turned into a lesson, and folded into a short profile ----------
+   * Lives in Lessons/Your trades.md, a normal Obsidian note you can read and edit. The agents read this note (a few
+   * hundred tokens) instead of re-reading every trade and thesis on every call. */
+  memoryPath() { return 'Lessons/Your trades.md'; }
+  ownTrades() { return V.listJournal(this.vault).filter(t => !t.tags.includes('example')); }
+  tradeKey(t) { return [t.pnl, t.r, t.exit, t.emotion, t.tags.join(','), t.wentWrong.slice(0, 80), t.thesis.slice(0, 80)].join('|'); }
+  /** Patterns computed by code from all your trades: no model, no tokens. */
+  memoryPatterns(trades) {
+    const done = trades.filter(t => t.pnl !== 0 || t.exit != null); if (done.length < 3) return [];
+    const group = (k, label) => { const g = {}; for (const t of done) for (const v of [].concat(k(t)).filter(Boolean)) (g[v] ||= []).push(t);
+      return Object.entries(g).filter(([, ts]) => ts.length >= 3).map(([v, ts]) => { const w = ts.filter(t => t.pnl > 0).length, pnl = ts.reduce((a, t) => a + t.pnl, 0);
+        return { label: `${label} ${v}`, n: ts.length, wr: w / ts.length, pnl }; }); };
+    const all = [...group(t => t.emotion.split(/[·,]/)[0].trim().toLowerCase(), 'emotion'), ...group(t => t.tags.map(x => '#' + x), 'tag'), ...group(t => t.asset, 'on'), ...group(t => t.side, 'going')];
+    const best = all.filter(x => x.pnl > 0).sort((a, b) => b.pnl - a.pnl).slice(0, 3), worst = all.filter(x => x.pnl < 0).sort((a, b) => a.pnl - b.pnl).slice(0, 3);
+    const fmt = x => `${x.label}: ${x.n} trades, ${Math.round(x.wr * 100)}% won, ${x.pnl >= 0 ? '+' : ''}${x.pnl.toFixed(0)} USD`;
+    return [...best.map(x => `Works for you: ${fmt(x)}`), ...worst.map(x => `Costs you: ${fmt(x)}`)];
+  }
+  /** Facts about one trade, by code. */
+  tradeFacts(t) {
+    const out = [], r = t.r, wr = t.wentWrong.replace(/^-\s*/gm, '').split('\n')[0].trim();
+    out.push(`Result: ${t.pnl >= 0 ? '+' : ''}${t.pnl} USD${r != null ? ` (${r > 0 ? '+' : ''}${r}R)` : ''}${t.emotion ? `, felt "${t.emotion}"` : ''}${t.tags.length ? `, tags ${t.tags.map(x => '#' + x).join(' ')}` : ''}.`);
+    if (r != null && r <= -1.2) out.push(`Lost more than the planned 1R (${r}R): the stop was moved or not respected.`);
+    if (t.stop == null && t.pnl < 0) out.push('No stop written for a losing trade.');
+    if (t.tags.some(x => /fomo|revenge|tilt|broke-plan|impulse/i.test(x))) out.push(`Tagged ${t.tags.filter(x => /fomo|revenge|tilt|broke-plan|impulse/i.test(x)).map(x => '#' + x).join(' ')}: an emotional trade${t.pnl < 0 ? ', and it lost' : ''}.`);
+    if (wr) out.push(`What went wrong, in your words: ${wr.slice(0, 200)}`);
+    return out;
+  }
+  readMemory() {
+    try { return V.readNote(this.vault, this.memoryPath()); }
+    catch { return { data: { tags: ['lessons', 'memory'] }, body: '# Your trading · memory\n\nKairos reads each of your trades once, writes its lesson here, and keeps the profile below up to date. The agents read this note instead of your whole journal. Edit it freely: your edits are what they read.\n\n## Profile\n- (builds up as you log trades)\n\n## Patterns\n- (needs a few closed trades)\n\n## Lessons\n' }; }
+  }
+  /** Learn from trades that are new or changed since last time, oldest first, a batch of 10 per model call (up to 5 batches a run). */
+  async learnJournal({ useModel = true } = {}) {
+    if (this.learning) return { learned: 0 }; this.learning = true;
+    let total = 0, model = null;
+    try { for (let k = 0; k < 5; k++) { const r = await this.learnBatch(useModel); total += r.learned; model = r.model || model; if (r.learned < 10) break; } }
+    finally { this.learning = false; }
+    return { learned: total, model };
+  }
+  async learnBatch(useModel) {
+    {
+      const own = this.ownTrades(), seen = (this.state.learned ||= {});
+      const fresh = own.filter(t => (t.pnl !== 0 || t.exit != null) && seen[t.path] !== this.tradeKey(t)).slice(0, 10);
+      const mem = this.readMemory(); let body = mem.body;
+      const section = (name, text) => { const re = new RegExp(`(^## ${name}\\n)[\\s\\S]*?(?=^## |$(?![\\s\\S]))`, 'm'); body = re.test(body) ? body.replace(re, `$1${text.trim()}\n\n`) : body.trimEnd() + `\n\n## ${name}\n${text.trim()}\n`; };
+      const pats = this.memoryPatterns(own); if (pats.length) section('Patterns', pats.map(p => `- ${p}`).join('\n'));
+      if (!fresh.length) { if (pats.length) V.writeNote(this.vault, this.memoryPath(), mem.data, body); return { learned: 0 }; }
+      const entries = fresh.map(t => ({ t, title: `${t.date.slice(0, 10)} ${t.asset} ${t.side} · ${t.r != null ? (t.r >= 0 ? '+' : '') + t.r + 'R' : (t.pnl >= 0 ? '+' : '') + t.pnl + ' USD'} · [[${path.basename(t.path, '.md')}]]`, facts: this.tradeFacts(t) }));
+      let model = null;
+      if (useModel && this.config.apiKey) { // only with your own key: the free trial is never spent in the background
+        try {
+          model = await this.instruction('learn', async ins => {
+            const prof = (body.match(/^## Profile\n([\s\S]*?)(?=^## |$(?![\s\S]))/m) || [, ''])[1].trim().slice(0, 1500);
+            const r = await this.call(ins, this.roleOn('psychology') ? 'psychology' : 'lead', 'learn',
+              'You keep a trader\'s memory. For each NEW trade give why it won or lost (1 sentence) and ONE concrete rule for next time. Then update the trader profile: merge the new evidence into the current profile, keep what still holds, max 10 short bullets (habits, strengths, mistakes, rules that work). Reply ONLY with JSON: {"lessons": [{"n": 1, "why": "...", "next_time": "..."}], "profile": ["...", "..."]}',
+              `Current profile:\n${prof || '(empty)'}\n\nNew trades:\n${entries.map((e, k) => `${k + 1}. ${e.t.date} ${e.t.asset} ${e.t.side} entry ${e.t.entry} stop ${e.t.stop} exit ${e.t.exit} pnl ${e.t.pnl} R ${e.t.r ?? '?'} strategy "${e.t.strategy}" emotion "${e.t.emotion}" tags ${e.t.tags.join(',')}\n   thesis: ${e.t.thesis.slice(0, 300)}\n   psychology: ${e.t.psychology.slice(0, 200)}\n   went well: ${e.t.wentWell.slice(0, 160)}\n   went wrong: ${e.t.wentWrong.slice(0, 160)}`).join('\n')}`, { maxTokens: 900 });
+            return { ...parseJSON(r.text), model: r.model };
+          });
+        } catch { model = null; } // no key, or the model failed: the lessons by code still go in
+      }
+      section('Lessons', ((body.match(/^## Lessons\n([\s\S]*?)(?=^## |$(?![\s\S]))/m) || [, ''])[1].trim().split(/\n(?=### )/).filter(x => x.startsWith('### ') && !entries.some(e => x.includes(`[[${path.basename(e.t.path, '.md')}]]`))).join('\n') + '\n' +
+        entries.map((e, k) => { const m = model?.lessons?.find(x => +x.n === k + 1);
+          return `### ${e.title}\n${e.facts.map(f => `- ${f}`).join('\n')}${m?.why ? `\n- Why (${model.model}): ${String(m.why).replace(/\n+/g, ' ')}` : ''}${m?.next_time ? `\n- Next time (${model.model}): ${String(m.next_time).replace(/\n+/g, ' ')}` : ''}`; }).join('\n')).trim());
+      if (Array.isArray(model?.profile) && model.profile.length) section('Profile', model.profile.slice(0, 12).map(p => `- ${String(p).replace(/^-\s*/, '').replace(/\n+/g, ' ')}`).join('\n') + `\n\n_Updated ${new Date().toISOString().slice(0, 10)} by ${model.model} from ${Object.keys(seen).length + fresh.length} trades._`);
+      this.writeModelNote(this.memoryPath(), { ...mem.data, updated: new Date().toISOString().slice(0, 10), trades_learned: Object.keys(seen).length + fresh.length }, body);
+      for (const e of entries) seen[e.t.path] = this.tradeKey(e.t);
+      this.save(); this.note(`memory · learned from ${fresh.length} trade${fresh.length > 1 ? 's' : ''} in [[Your trades]]`);
+      return { learned: fresh.length, model: model?.model || null };
+    }
+  }
+  /** What the agents read instead of the whole journal: the memory note, your stats, one line per recent trade, full text for the last few. */
+  memoryContext({ lines = 12, full = 3 } = {}) {
+    const all = V.listJournal(this.vault), own = all.filter(t => !t.tags.includes('example')), trades = own.length ? own : all, examples = !own.length && all.length > 0;
+    const m = T.metrics(trades, Number(this.rules().starting_balance) || 10000);
+    const mem = this.readMemory().body;
+    const pick = name => (mem.match(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm')) || [, ''])[1].trim();
+    const lessons = pick('Lessons').split(/\n(?=### )/).filter(x => x.startsWith('### ')).slice(-6).map(x => x.split('\n').filter(l => /^### |Next time|Lost more|emotional trade|No stop/.test(l)).join('\n')).join('\n');
+    const line = t => `- [[${path.basename(t.path, '.md')}]] ${t.date.slice(0, 16)} ${t.asset} ${t.side} ${t.pnl >= 0 ? '+' : ''}${t.pnl} USD${t.r != null ? ` ${t.r}R` : ''}${t.emotion ? ` "${t.emotion}"` : ''}${t.tags.length ? ' ' + t.tags.map(x => '#' + x).join(' ') : ''}`;
+    const recent = trades.slice(-lines), last = trades.slice(-full).filter(t => t.thesis || t.wentWrong);
+    const notes = [...V.listNotes(this.vault, 'Psychology')].map(p => `### [[${path.basename(p, '.md')}]]\n${V.readNote(this.vault, p).body.replace(/^# .*\n/, '').trim().slice(0, 500)}`).join('\n');
+    return [
+      examples ? 'NOTE: the user has not logged any trade yet. These are the example paper tracks that ship with Kairos (rules-based, not the user\'s own decisions): use them only as a reference, never as the user\'s habits or psychology.' : '',
+      `Journal stats${own.length && own.length < all.length ? ' (your own trades only)' : ''}: ${trades.length} trades, wins ${m.wins} / losses ${m.losses}, profit factor ${m.profitFactor ?? 'n/a'}, total PnL ${m.totalPnl}, avg R ${m.avgR}, max drawdown ${m.maxDrawdownPct}%.`,
+      `Trader profile (from [[Your trades]], kept up to date from every trade):\n${pick('Profile') || '(not built yet)'}`,
+      pick('Patterns') && !/needs a few/.test(pick('Patterns')) ? `Patterns (computed from all trades):\n${pick('Patterns')}` : '',
+      lessons ? `Latest lessons from your trades:\n${lessons}` : '',
+      `Recent trades:\n${recent.map(line).join('\n') || '(none yet)'}`,
+      last.length ? `Notes of the last ${last.length}:\n${last.map(t => `[[${path.basename(t.path, '.md')}]] thesis: ${t.thesis.slice(0, 220)}${t.wentWrong ? ` · went wrong: ${t.wentWrong.slice(0, 140)}` : ''}`).join('\n')}` : '',
+      notes ? `Psychology notes:\n${notes}` : '',
+    ].filter(Boolean).join('\n\n');
+  }
+
   /** Most recent journal screenshots as data URLs (capped so a request stays small). */
   journalImages(n = 4, maxBytes = 3e6) {
     const out = []; let total = 0;
@@ -175,7 +267,7 @@ export class App {
     const prior = chatPath ? this.chat(chatPath).messages.slice(-8) : [];
     const history = prior.length ? `Conversation so far (most recent last):\n${prior.map(m => `${m.role === 'user' ? 'User' : 'You'}: ${m.text.slice(0, 1500)}`).join('\n\n')}\n\n` : '';
     return this.instruction('ask', async ins => {
-      const ctx = this.journalContext();
+      const ctx = this.memoryContext({ lines: 25, full: 3 });
       const steps = [];
       const draft = await this.call(ins, 'lead', 'ask', 'You are the lead analyst. Answer the user using their journal. Keep the conversation going: refer to earlier messages when the question follows up on them.', `${ctx}\n\n${history}Question: ${q}`);
       steps.push(draft);
@@ -200,7 +292,7 @@ export class App {
   /* ---------- analyse the journal ---------- */
   analyse() {
     return this.instruction('analyse', async ins => {
-      const ctx = this.journalContext(60);
+      const ctx = this.memoryContext({ lines: 40, full: 6 }); // the memory already holds every lesson and the profile
       const rules = this.rules();
       const stratSpec = `"strategy": {"name": "short name", "assets": ["BTC-USD"], "risk_per_trade_pct": 1, "hours_utc": "07:00-17:00", "rules": ["..."]}`;
       const steps = [];
@@ -294,7 +386,7 @@ export class App {
         }
         const lead = await this.call(ins, 'lead', 'propose', `You are the trader for this strategy, which was built from the user's journal. Follow its rules strictly. Decide ONE action. Reply ONLY with JSON:
 {"action": "open"|"close"|"hold", "asset": "BTC-USD", "side": "long"|"short", "stop": 0, "take_profit": 0, "risk_pct": 1, "thesis": "...", "links": ["journal note names that support this"]}
-For "hold" only "action" and "thesis" are needed. For "close" give the asset.`, `${ctxParts.join('\n\n')}\n\n${market}\n\nUser journal context:\n${this.journalContext(15)}`, { maxTokens: 900 });
+For "hold" only "action" and "thesis" are needed. For "close" give the asset.`, `${ctxParts.join('\n\n')}\n\n${market}\n\nUser journal memory:\n${this.memoryContext({ lines: 10, full: 2 })}`, { maxTokens: 900 });
         steps.push(lead);
         let p;
         try { p = parseJSON(lead.text); } catch (e) { p = { action: 'hold', thesis: `Unreadable proposal: ${e.message}` }; }
@@ -559,6 +651,7 @@ For "hold" only "action" and "thesis" are needed. For "close" give the asset.`, 
   async tick(now = new Date()) {
     const out = [];
     try { await this.trackTick(+now); } catch { /* the track waits for the next tick */ }
+    if (!this.lastLearn || +now - this.lastLearn > 5 * 60000) { this.lastLearn = +now; this.learnJournal().catch(() => {}); }
     const watched = this.strategies().filter(x => x.status === 'running' || this.liveOf(x.name) || Object.keys(this.state.accounts[x.name]?.positions || {}).length);
     for (const s of watched) {
       try {

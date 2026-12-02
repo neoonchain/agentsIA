@@ -374,3 +374,28 @@ test('the agents learn from your own trades: example trades stay out of the prom
   const ctx = app.journalContext();
   assert.doesNotMatch(ctx, /ETH-USD/); assert.match(ctx, /SOL-USD/); assert.match(ctx, /your own trades only/); assert.match(ctx, /Journal stats[^:]*: 1 trades/);
 });
+
+test('memory: each of your trades is learned once into Lessons/Your trades.md, and the agents read that note instead of the whole journal', async () => {
+  const app = freshApp('memory'); app.setConfig(updateConfig(app.config, { apiKey: 'k' }));
+  const learnCalls = [];
+  setMockLLM(({ task, user }) => {
+    if (task === 'learn') { learnCalls.push(user); const n = (user.match(/^\d+\. /gm) || []).length; return JSON.stringify({ lessons: Array.from({ length: n }, (_, k) => ({ n: k + 1, why: `Reason ${k + 1}`, next_time: 'Wait for the close above the range.' })), profile: ['Wins on breakouts after waiting for the close', 'Loses on FOMO entries after a tweet'] }); }
+    return JSON.stringify({ action: 'hold', thesis: 'nothing' });
+  });
+  const long = 'A long thesis about the range, the volume, the news and how I felt before the entry. '.repeat(4);
+  for (let i = 0; i < 24; i++) V.createJournalTrade(app.vault, { date: `2026-11-${String(i + 1).padStart(2, '0')}T10:00`, asset: i % 3 ? 'SOL-USD' : 'PEPE-USD', side: 'long', entry: 100, stop: 95, exit: i % 4 ? 110 : 92, size: 1, emotion: i % 4 ? 'calm' : 'fomo', tags: i % 4 ? 'breakout' : 'fomo', thesis: long, wentWrong: i % 4 ? '' : '- Aped after a tweet' });
+  const old = app.journalContext(15).length;
+  const r = await app.learnJournal();
+  assert.equal(r.learned, 24); assert.equal(learnCalls.length, 3, 'batches of 10, not one call per trade');
+  const mem = V.readNote(app.vault, 'Lessons/Your trades.md');
+  assert.match(mem.body, /## Profile[\s\S]*Loses on FOMO entries/); assert.match(mem.body, /## Patterns[\s\S]*Costs you: (emotion fomo|tag #fomo)/);
+  assert.equal((mem.body.match(/^### /gm) || []).length, 24); assert.match(mem.body, /Next time \(.+\): Wait for the close/);
+  // read once: nothing new means no model call at all
+  learnCalls.length = 0; assert.equal((await app.learnJournal()).learned, 0); assert.equal(learnCalls.length, 0);
+  // a trade you edit is learned again, only that one
+  const t = V.listJournal(app.vault)[0], n = V.readNote(app.vault, t.path); V.writeNote(app.vault, t.path, { ...n.data, exit: 120, pnl: 0 }, n.body);
+  assert.equal((await app.learnJournal()).learned, 1); assert.equal((V.readNote(app.vault, 'Lessons/Your trades.md').body.match(/^### /gm) || []).length, 24);
+  // what the agents read is much smaller than the raw journal, and carries the profile
+  const ctx = app.memoryContext({ lines: 10, full: 2 });
+  assert.match(ctx, /Trader profile[\s\S]*Loses on FOMO/); assert.ok(ctx.length < old * 0.6, `memory ${ctx.length} chars vs journal ${old}`);
+});
