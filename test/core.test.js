@@ -365,3 +365,12 @@ test('Range breakout v2: Brake enforces max positions and the trend filter; uned
   fs.writeFileSync(f, v1.replace('take profit at 2R.', 'take profit at 3R. (my edit)')); V.initVault(dir);
   assert.match(fs.readFileSync(f, 'utf8'), /my edit/);
 });
+
+test('the agents learn from your own trades: example trades stay out of the prompt once you have logged one', async () => {
+  const app = freshApp('ctx');
+  V.createJournalTrade(app.vault, { date: '2026-11-01T10:00', asset: 'ETH-USD', side: 'long', entry: 1, stop: 0.9, exit: 1.2, size: 1, pnl: 12, tags: 'example, paper-track' });
+  assert.match(app.journalContext(), /NOTE: the user has not logged any trade yet/);
+  V.createJournalTrade(app.vault, { date: '2026-11-02T10:00', asset: 'SOL-USD', side: 'long', entry: 100, stop: 95, exit: 110, size: 1, thesis: 'My own breakout' });
+  const ctx = app.journalContext();
+  assert.doesNotMatch(ctx, /ETH-USD/); assert.match(ctx, /SOL-USD/); assert.match(ctx, /your own trades only/); assert.match(ctx, /Journal stats[^:]*: 1 trades/);
+});

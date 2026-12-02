@@ -41,3 +41,15 @@ test('a seeded vault (examples, charts, strategies, lessons, a chat) is valid fo
     }
   }
 });
+
+test('trade notes written by hand in Obsidian are read: $ and thousands separators, free text as the thesis, stray notes left out', async () => {
+  const fs2 = await import('node:fs'), path2 = await import('node:path'), os2 = await import('node:os');
+  const V2 = await import('../src/lib/vault.js');
+  const root = fs2.mkdtempSync(path2.join(os2.tmpdir(), 'kairos-hand-')); V2.initVault(root);
+  fs2.writeFileSync(path2.join(root, 'Trades', 'btc loss.md'), '---\ndate: "2026-11-29 09:15"\nasset: btc-usd\nside: Short\nentry: "96,500"\nstop: 97000\nexit: 97000\npnl: -$250\n---\nRevenge trade after a loss.\n');
+  fs2.writeFileSync(path2.join(root, 'Trades', 'scribbles.md'), 'Just text, no trade.\n');
+  const j = V2.listJournal(root);
+  assert.equal(j.length, 1, 'a note without an asset is not a trade');
+  assert.equal(j[0].entry, 96500); assert.equal(j[0].pnl, -250); assert.equal(j[0].r, -1);
+  assert.match(j[0].thesis, /Revenge trade/);
+});

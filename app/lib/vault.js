@@ -503,7 +503,12 @@ export function appendLog(root, line, when = new Date()) {
   fs.appendFileSync(f, `- ${when.toISOString().slice(11, 19)} UTC · ${String(line).replace(/\n/g, ' ')}\n`);
 }
 
-const num = v => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+const num = v => {
+  if (v === '' || v === null || v === undefined) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const s = String(v).trim().replace(/[\u2212\u2012\u2013]/g, '-').replace(/[$€£\s%]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  return s === '' || Number.isNaN(Number(s)) ? null : Number(s);
+};
 
 /** Normalise a journal trade note into numbers the metrics can use. */
 export function toTrade(note) {
@@ -512,11 +517,12 @@ export function toTrade(note) {
   const entry = num(d.entry), stop = num(d.stop), exit = num(d.exit), size = num(d.size);
   const dir = side === 'long' ? 1 : -1;
   let pnl = num(d.pnl);
-  if ((pnl === null || pnl === 0) && entry && exit && size) pnl = (exit - entry) * size * dir;
+  if ((pnl === null || pnl === 0) && entry && exit && size) pnl = Math.round((exit - entry) * size * dir * 100) / 100;
   let r = num(d.r);
   if (r === null && entry && stop && exit && entry !== stop) r = ((exit - entry) * dir) / Math.abs(entry - stop);
   const sections = {};
   for (const m of note.body.matchAll(/^##\s+(.+)\n([\s\S]*?)(?=^##\s|$(?![\s\S]))/gm)) sections[m[1].trim().toLowerCase()] = m[2].trim();
+  if (!Object.keys(sections).length) { const free = note.body.replace(/!\[\[[^\]]*\]\]/g, '').replace(/^#\s.*$/m, '').trim(); if (free) sections.thesis = free.slice(0, 2000); }
   let image = d.image ? String(d.image) : null;
   if (!image) { const em = note.body.match(/!\[\[([^\]|]+\.(?:png|jpe?g|webp|gif))(?:\|[^\]]*)?\]\]/i); if (em) image = em[1].includes('/') ? em[1] : `Attachments/${em[1]}`; }
   return {
@@ -529,7 +535,8 @@ export function toTrade(note) {
 }
 
 export function listJournal(root) {
-  return listNotes(root, 'Trades').map(p => { try { return toTrade(readNote(root, p)); } catch { return null; } }).filter(Boolean)
+  // a note in Trades/ without an asset is not a trade (a stray note, a template copy): it stays in the vault but out of the stats
+  return listNotes(root, 'Trades').map(p => { try { return toTrade(readNote(root, p)); } catch { return null; } }).filter(t => t && t.asset)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 

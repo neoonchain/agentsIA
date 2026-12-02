@@ -114,13 +114,15 @@ export class App {
   }
 
   journalContext(limit = 30) {
-    const trades = V.listJournal(this.vault);
+    // the agents learn from YOUR trades; the example paper tracks only stand in until you have logged one, and say so
+    const all = V.listJournal(this.vault), own = all.filter(t => !t.tags.includes('example')), examples = !own.length && all.length > 0;
+    const trades = own.length ? own : all;
     const m = T.metrics(trades, Number(this.rules().starting_balance) || 10000);
     const lines = trades.slice(-limit).map(t =>
       `- [[${path.basename(t.path, '.md')}]] ${t.date} ${t.asset} ${t.side} entry ${t.entry} stop ${t.stop} exit ${t.exit} pnl ${t.pnl} R ${t.r ?? '?'} strategy "${t.strategy}" emotion "${t.emotion}" tags ${t.tags.join(',')}\n  thesis: ${t.thesis.slice(0, 200)}\n  psychology: ${t.psychology.slice(0, 160)}\n  went well: ${t.wentWell.slice(0, 160)}\n  went wrong: ${t.wentWrong.slice(0, 160)}`);
     const extra = [...V.listNotes(this.vault, 'Strategies'), ...V.listNotes(this.vault, 'Psychology')]
       .map(p => `### [[${path.basename(p, '.md')}]]\n${V.readNote(this.vault, p).body.slice(0, 800)}`).join('\n\n');
-    return `Journal stats: ${trades.length} trades, wins ${m.wins} / losses ${m.losses}, profit factor ${m.profitFactor ?? 'n/a (no losses yet)'}, total PnL ${m.totalPnl}, avg R ${m.avgR}, max drawdown ${m.maxDrawdownPct}%.\n\nRecent trades:\n${lines.join('\n') || '(no trades logged yet)'}\n\nStrategy and psychology notes:\n${extra || '(none)'}`;
+    return `${examples ? 'NOTE: the user has not logged any trade yet. These are the example paper tracks that ship with Kairos (rules-based, not the user\'s own decisions): use them only as a reference, never as the user\'s habits or psychology.\n\n' : ''}Journal stats${own.length && own.length < all.length ? ' (your own trades only; example trades left out)' : ''}: ${trades.length} trades, wins ${m.wins} / losses ${m.losses}, profit factor ${m.profitFactor ?? 'n/a (no losses yet)'}, total PnL ${m.totalPnl}, avg R ${m.avgR}, max drawdown ${m.maxDrawdownPct}%.\n\nRecent trades:\n${lines.join('\n') || '(no trades logged yet)'}\n\nStrategy and psychology notes:\n${extra || '(none)'}`;
   }
 
   /** Most recent journal screenshots as data URLs (capped so a request stays small). */
