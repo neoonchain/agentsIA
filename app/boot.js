@@ -24,7 +24,7 @@ async function choose() {
       <h1 style="margin:14px 0 12px">Where should your journal live?</h1>
       <p class="sub" style="margin-bottom:22px">Everything stays on your device: there is no Kairos server, and your notes and keys never leave this browser except to call the AI models you choose.</p>
       <div class="grid g2">
-        <div class="card"><h2>Your Obsidian folder</h2><p class="sub" style="margin:8px 0 16px">Best with Obsidian. In the window that opens, make a <b>new folder</b> (for example <b>Kairos</b>) and select it: every trade is saved there as a note Obsidian opens.${canPickFolder ? '' : '<br><b>Needs Chrome, Edge or Brave on a computer.</b>'}</p>
+        <div class="card"><h2>Your Obsidian folder</h2><p class="sub" style="margin:8px 0 16px">Best with Obsidian. Already use Obsidian? Select your vault's folder and Kairos fills it. New to it? Make a <b>new folder</b> (for example <b>Kairos</b>). Every trade is saved there as a note.${canPickFolder ? '' : '<br><b>Needs Chrome, Edge or Brave on a computer.</b>'}</p>
           <button class="btn dark" id="pickDir" ${canPickFolder ? '' : 'disabled'}>Choose a folder</button></div>
         <div class="card"><h2>Keep it in this browser</h2><p class="sub" style="margin:8px 0 16px">Works in every browser. Export it as a .zip any time to open it in Obsidian. Clearing site data deletes it.</p>
           <button class="btn" id="useBrowser">Use this browser</button></div>
@@ -77,7 +77,8 @@ async function boot() {
     },
     async switchVault() { await vfs.flushAll(); await vfs.meta.del('vault'); location.reload(); },
     canPickFolder,
-    /** Copy the journal kept in this browser into a folder you pick (or create), then use that folder from now on. */
+    /** Copy the journal into a folder you pick (a new one, or a vault you already have in Obsidian), then use that
+     *  folder from now on. Notes already in that folder are never overwritten. */
     async moveToFolder() {
       const handle = await window.showDirectoryPicker({ id: 'kairos-vault', mode: 'readwrite', startIn: 'documents' });
       await vfs.flushAll();
@@ -85,6 +86,7 @@ async function boot() {
       for (const [rel, data] of Object.entries(files)) {
         const parts = rel.split('/'), name = parts.pop(); let dir = handle;
         for (const d of parts) dir = await dir.getDirectoryHandle(d, { create: true });
+        try { await dir.getFileHandle(name); continue; } catch { /* not there yet: copy it */ }
         const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(data); await w.close();
       }
       await vfs.meta.set('vault', { kind: 'dir', handle, name: handle.name });
