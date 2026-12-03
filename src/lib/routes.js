@@ -16,9 +16,13 @@ export function createApi(app) {
       const journal = own.length ? own : all; // once you log trades, the numbers are yours alone
       const rules = app.rules();
       const strategies = app.strategies().map(s => {
-        const acc = app.account(s.name), ev = T.evaluate(acc, rules);
+        let acc = app.account(s.name), example = false;
+        // not started yet: show the example paper track this strategy ships with (rules-based, $5,000), labelled as such
+        const ex = !acc.trades.length && all.filter(t => t.tags.includes('example') && t.strategy === s.name);
+        if (ex && ex.length) { example = true; acc = { startBalance: 5000, trades: ex, positions: {}, paused: null, createdAt: ex[0].date, proposals: { total: ex.length, offStrategy: 0 } }; }
+        const ev = T.evaluate(acc, rules);
         const lv = app.liveOf(s.name);
-        return { name: s.name, status: s.status, draft: !!s.draft, live: lv ? lv.mode : null, assets: s.assets, trades: acc.trades.length, open: Object.keys(acc.positions).length,
+        return { name: s.name, status: s.status, example, draft: !!s.draft, live: lv ? lv.mode : null, assets: s.assets, trades: acc.trades.length, open: Object.keys(acc.positions).length,
           pnl: ev.metrics.totalPnl, eligible: ev.eligible, paused: acc.paused, promotion: app.state.promotions[s.name]?.status || null,
           checks: ev.checks.map(c => ({ label: c.label, value: c.value, pass: c.pass })), lesson: app.lessons(s.name, 1)[0] || null };
       });

@@ -209,7 +209,7 @@ const views = {
       </div>
       <div class="grid g2" style="margin-top:16px">
         <div class="card"><div class="head" style="margin-bottom:8px"><h2>Paper strategies</h2><button class="btn sm" data-go="strategies">Open</button></div>
-          ${s.strategies.length ? `<table><tr><th>Strategy</th><th>Status</th><th>Trades</th><th>PnL</th><th>Marks</th></tr>${s.strategies.map(x => `<tr class="click" data-strat="${esc(x.name)}"><td>${esc(x.name)}</td><td>${chip(x)}</td><td class="num">${x.trades}${x.open ? ` (+${x.open} open)` : ''}</td><td class="num ${cls(x.pnl)}">${money(x.pnl)}</td><td>${x.eligible ? '<span class="chip ok">beaten</span>' : '<span class="chip">not yet</span>'}</td></tr>`).join('')}</table>` : '<p class="empty">No strategies yet.</p>'}
+          ${s.strategies.length ? `${s.strategies.some(x => x.example) ? '<p class="sub" style="margin-bottom:8px">Example tracks: what each strategy did on real prices. Start one in Strategies to paper trade it yourself.</p>' : ''}<table><tr><th>Strategy</th><th>Status</th><th>Trades</th><th>PnL</th><th>Marks</th></tr>${s.strategies.map(x => `<tr class="click" data-strat="${esc(x.name)}"><td>${esc(x.name)}</td><td>${chip(x)}</td><td class="num">${x.trades}${x.open ? ` (+${x.open} open)` : ''}</td><td class="num ${cls(x.pnl)}">${money(x.pnl)}</td><td>${x.eligible ? `<span class="chip ok">${x.example ? 'beaten · example' : 'beaten'}</span>` : '<span class="chip">not yet</span>'}</td></tr>`).join('')}</table>` : '<p class="empty">No strategies yet.</p>'}
         </div>
         <div class="card"><div class="head" style="margin-bottom:8px"><h2>Latest trades</h2><button class="btn sm" data-go="journal">Journal</button></div>
           ${s.recent.length ? `<div class="lt">${s.recent.map(t => `<div class="lt-row click" data-note="${esc(t.path)}"><span class="lt-a">${withCoin(t.asset)} <span class="sub">${esc(t.side)} · ${esc(String(t.date).slice(0, 10))}</span></span><span class="num ${cls(t.pnl)}">${money(t.pnl)}${t.r != null ? ` · ${t.r > 0 ? '+' : ''}${t.r}R` : ''}</span></div>`).join('')}</div>` : '<p class="empty">No trades yet. Log your first one in the Journal.</p>'}</div>
@@ -609,7 +609,8 @@ function chip(s) {
   if (s.draft) return '<span class="chip">draft</span>';
   if (s.paused) return '<span class="chip bad">paused</span>';
   if (s.promotion === 'approved') return '<span class="chip ok">approved</span>';
-  return s.status === 'running' ? '<span class="chip run">running</span>' : '<span class="chip">stopped</span>';
+  if (s.status === 'running') return '<span class="chip run">running</span>';
+  return s.example ? '<span class="chip" title="The example paper track this strategy ships with. Start it to paper trade it yourself.">example track</span>' : '<span class="chip">not started</span>';
 }
 
 /* ---------- the strategy chart (TradingView Lightweight Charts) with the agent's trades, its logic and its decisions ---------- */
