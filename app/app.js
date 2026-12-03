@@ -158,7 +158,7 @@ function obsidianGuide(href) {
   const save = () => { try { localStorage.setItem('kairos-obsidian-v2', JSON.stringify({ ...(web && !inBrowser ? { vault: $('#obsVault')?.value.trim() || web.name, sub: $('#obsSub')?.value.trim() || '' } : {}), ok: true })); } catch { /* private window */ } };
   if ($('#ogGo')) $('#ogGo').onclick = () => { save(); const rel = href ? (new URL(href).searchParams.get('file') || '') : ''; const target = web ? obsidianUrl(rel ? rel + '.md' : '') : (href || obsidianUrl('')); $('#dlg').close(); render(); location.href = target; };
   $('#ogDone').onclick = () => { $('#dlg').close(); };
-  if ($('#ogMove')) $('#ogMove').onclick = e => busy(e.currentTarget, async () => { try { if (!inBrowser) { try { localStorage.setItem('kairos-obsidian-v2', JSON.stringify({ ok: true })); } catch { /* private window */ } } await web.moveToFolder(); } catch (er) { if (er?.name !== 'AbortError') fail(er); } });
+  if ($('#ogMove')) $('#ogMove').onclick = e => busy(e.currentTarget, async () => { try { if (!inBrowser) { try { localStorage.setItem('kairos-obsidian-v2', JSON.stringify({ ok: true })); } catch { /* private window */ } } await web.moveToFolder({ obsidian: !inBrowser }); } catch (er) { if (er?.name !== 'AbortError') fail(er); } });
   if ($('#ogZip')) $('#ogZip').onclick = ev => { ev.preventDefault(); web.exportZip(); };
   if ($('#ogCopy')) $('#ogCopy').onclick = async ev => { ev.preventDefault(); try { await navigator.clipboard.writeText(folder); toast('Path copied'); } catch { toast(folder); } };
 }
@@ -197,8 +197,8 @@ const views = {
     const s = await api('/status'); const j = s.journal;
     const web = window.__kairosWeb;
     if (web?.kind === 'dir' && web.inObsidian) setTimeout(async () => { const box = $('#obsWarn'); if (!box || await web.inObsidian()) return;
-      box.innerHTML = `<div class="banner" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>Obsidian has not opened this folder yet.</b> If your Obsidian vault looks empty, it is a different folder: connect Kairos to it and everything appears there.</span><button class="btn dark sm" id="obsConnect">Use my Obsidian vault</button></div>`;
-      $('#obsConnect').onclick = e => busy(e.currentTarget, async () => { try { localStorage.setItem('kairos-obsidian-v2', JSON.stringify({ ok: true })); } catch { /* private window */ } try { await web.moveToFolder(); } catch (er) { if (er?.name !== 'AbortError') fail(er); } }); }, 0);
+      box.innerHTML = `<div class="banner" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>Obsidian has not opened this folder yet.</b> If your Obsidian vault looks empty, it is a different folder. Click the button and select that vault's folder itself (the one with <b>Bienvenido.md</b> / <b>Welcome.md</b>), not a folder inside it.</span><button class="btn dark sm" id="obsConnect">Use my Obsidian vault</button></div>`;
+      $('#obsConnect').onclick = e => busy(e.currentTarget, async () => { try { localStorage.setItem('kairos-obsidian-v2', JSON.stringify({ ok: true })); } catch { /* private window */ } try { await web.moveToFolder({ obsidian: !inBrowser }); } catch (er) { if (er?.name !== 'AbortError') fail(er); } }); }, 0);
     const free = !settings.hasApiKey;
     view.innerHTML = `
       <div class="head"><div><h1>Overview</h1><p>${settings.web ? `Vault: ${esc(settings.vaultLabel)}.` : `Vault: <span class="mono">${esc(s.vault)}</span> · open it in Obsidian as a vault.`}</p>${obsidianBtn('', 'Open vault in Obsidian') ? `<div class="row" style="margin-top:10px">${obsidianBtn('', 'Open vault in Obsidian')}<span id="memBtn"></span><a href="#" class="sub" data-obs-setup style="align-self:center">Vault not found? Set it up</a></div>` : ''}</div>

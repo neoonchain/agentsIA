@@ -53,11 +53,26 @@ async function reconnect(v) {
   });
 }
 
+const JOURNAL_DIRS = ['Attachments', 'Chats', 'Insights', 'Lessons', 'Log', 'Psychology', 'Strategies', 'Templates', 'Trades', 'Agents', 'News'];
+async function hasEntry(dir, name, kind) { try { await (kind === 'dir' ? dir.getDirectoryHandle(name) : dir.getFileHandle(name)); return true; } catch { return false; } }
+/** An earlier version could copy the whole journal into a folder inside it (picking Attachments/ in the folder window).
+ *  Attachments only ever holds images: remove a copied journal found there, keep the images. */
+async function cleanNestedCopy(root) {
+  try {
+    const att = await root.getDirectoryHandle('Attachments');
+    if (!(await hasEntry(att, 'Start here.md')) && !(await hasEntry(att, 'rules.md'))) return;
+    const drop = [];
+    for await (const [name, h] of att.entries()) if (h.kind === 'directory' || !/\.(png|jpe?g|webp|gif)$/i.test(name)) drop.push(name);
+    for (const name of drop) await att.removeEntry(name, { recursive: true }).catch(() => {});
+  } catch { /* no Attachments folder */ }
+}
+
 async function boot() {
   let v = await vfs.meta.get('vault');
   if (!v) v = await choose();
   else if (v.kind === 'dir') v = await reconnect(v);
   screen('<p class="empty"><span class="spin"></span> Opening your vault…</p>');
+  if (v.kind === 'dir') await cleanNestedCopy(v.handle);
   await vfs.mount('/config', vfs.idbBackend('config'));
   await vfs.mount('/vault', v.kind === 'dir' ? vfs.dirBackend(v.handle) : vfs.idbBackend('vault'));
   globalThis.KAIROS_VAULT_LABEL = v.kind === 'dir' ? `Folder “${v.name}” on this computer` : 'This browser (export to open in Obsidian)';
@@ -81,8 +96,10 @@ async function boot() {
     async inObsidian() { if (v.kind !== 'dir') return false; try { await v.handle.getDirectoryHandle('.obsidian'); return true; } catch { return false; } },
     /** Copy the journal into a folder you pick (a new one, or a vault you already have in Obsidian), then use that
      *  folder from now on. Notes already in that folder are never overwritten. */
-    async moveToFolder() {
+    async moveToFolder({ obsidian = false } = {}) {
       const handle = await window.showDirectoryPicker({ id: 'kairos-vault', mode: 'readwrite', startIn: 'documents' });
+      if (JOURNAL_DIRS.includes(handle.name)) throw new Error(`"${handle.name}" is a folder inside the journal. In the window, click the vault folder itself (the one that holds the .obsidian folder, or Bienvenido.md / Welcome.md), not a folder inside it, then Select.`);
+      if (obsidian && !(await hasEntry(handle, '.obsidian', 'dir')) && !confirm(`"${handle.name}" is not an Obsidian vault yet (Obsidian has never opened it). Use it anyway? You will then need Obsidian → Open folder as vault → "${handle.name}".`)) return;
       await vfs.flushAll();
       const files = vfs.snapshot('/vault');
       for (const [rel, data] of Object.entries(files)) {
