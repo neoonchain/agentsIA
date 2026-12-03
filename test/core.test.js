@@ -398,4 +398,6 @@ test('memory: each of your trades is learned once into Lessons/Your trades.md, a
   // what the agents read is much smaller than the raw journal, and carries the profile
   const ctx = app.memoryContext({ lines: 10, full: 2 });
   assert.match(ctx, /Trader profile[\s\S]*Loses on FOMO/); assert.ok(ctx.length < old * 0.6, `memory ${ctx.length} chars vs journal ${old}`);
+  assert.match(V.readNote(app.vault, 'Lessons/Your trades.md').body, /- Setup: A long thesis about the range/); // the thesis lives in the memory as one line
+  assert.match(ctx, /Setup: /); assert.doesNotMatch(ctx, /Not in the memory yet/); assert.ok(!ctx.includes(long.slice(0, 120)), 'no full thesis re-read once learned');
 });

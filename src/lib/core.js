@@ -145,6 +145,8 @@ export class App {
   /** Facts about one trade, by code. */
   tradeFacts(t) {
     const out = [], r = t.r, wr = t.wentWrong.replace(/^-\s*/gm, '').split('\n')[0].trim();
+    const th = t.thesis.replace(/\s+/g, ' ').trim(), first = (th.match(/^.{20,}?[.!?](\s|$)/) || [th])[0].trim();
+    if (th) out.push(`Setup: ${first.length > 200 ? first.slice(0, 197) + '…' : first}`);
     out.push(`Result: ${t.pnl >= 0 ? '+' : ''}${t.pnl} USD${r != null ? ` (${r > 0 ? '+' : ''}${r}R)` : ''}${t.emotion ? `, felt "${t.emotion}"` : ''}${t.tags.length ? `, tags ${t.tags.map(x => '#' + x).join(' ')}` : ''}.`);
     if (r != null && r <= -1.2) out.push(`Lost more than the planned 1R (${r}R): the stop was moved or not respected.`);
     if (t.stop == null && t.pnl < 0) out.push('No stop written for a losing trade.');
@@ -179,7 +181,7 @@ export class App {
           model = await this.instruction('learn', async ins => {
             const prof = (body.match(/^## Profile\n([\s\S]*?)(?=^## |$(?![\s\S]))/m) || [, ''])[1].trim().slice(0, 1500);
             const r = await this.call(ins, this.roleOn('psychology') ? 'psychology' : 'lead', 'learn',
-              'You keep a trader\'s memory. For each NEW trade give why it won or lost (1 sentence) and ONE concrete rule for next time. Then update the trader profile: merge the new evidence into the current profile, keep what still holds, max 10 short bullets (habits, strengths, mistakes, rules that work). Reply ONLY with JSON: {"lessons": [{"n": 1, "why": "...", "next_time": "..."}], "profile": ["...", "..."]}',
+              'You keep a trader\'s memory. For each NEW trade give the setup in one short line (what was traded and why, max 18 words), why it won or lost (1 sentence) and ONE concrete rule for next time. Then update the trader profile: merge the new evidence into the current profile, keep what still holds, max 10 short bullets (habits, strengths, mistakes, rules that work). Reply ONLY with JSON: {"lessons": [{"n": 1, "setup": "...", "why": "...", "next_time": "..."}], "profile": ["...", "..."]}',
               `Current profile:\n${prof || '(empty)'}\n\nNew trades:\n${entries.map((e, k) => `${k + 1}. ${e.t.date} ${e.t.asset} ${e.t.side} entry ${e.t.entry} stop ${e.t.stop} exit ${e.t.exit} pnl ${e.t.pnl} R ${e.t.r ?? '?'} strategy "${e.t.strategy}" emotion "${e.t.emotion}" tags ${e.t.tags.join(',')}\n   thesis: ${e.t.thesis.slice(0, 300)}\n   psychology: ${e.t.psychology.slice(0, 200)}\n   went well: ${e.t.wentWell.slice(0, 160)}\n   went wrong: ${e.t.wentWrong.slice(0, 160)}`).join('\n')}`, { maxTokens: 900 });
             return { ...parseJSON(r.text), model: r.model };
           });
@@ -187,7 +189,8 @@ export class App {
       }
       section('Lessons', ((body.match(/^## Lessons\n([\s\S]*?)(?=^## |$(?![\s\S]))/m) || [, ''])[1].trim().split(/\n(?=### )/).filter(x => x.startsWith('### ') && !entries.some(e => x.includes(`[[${path.basename(e.t.path, '.md')}]]`))).join('\n') + '\n' +
         entries.map((e, k) => { const m = model?.lessons?.find(x => +x.n === k + 1);
-          return `### ${e.title}\n${e.facts.map(f => `- ${f}`).join('\n')}${m?.why ? `\n- Why (${model.model}): ${String(m.why).replace(/\n+/g, ' ')}` : ''}${m?.next_time ? `\n- Next time (${model.model}): ${String(m.next_time).replace(/\n+/g, ' ')}` : ''}`; }).join('\n')).trim());
+          const facts = m?.setup ? e.facts.map(f => f.startsWith('Setup: ') ? `Setup: ${String(m.setup).replace(/\n+/g, ' ')}` : f) : e.facts;
+          return `### ${e.title}\n${facts.map(f => `- ${f}`).join('\n')}${m?.why ? `\n- Why (${model.model}): ${String(m.why).replace(/\n+/g, ' ')}` : ''}${m?.next_time ? `\n- Next time (${model.model}): ${String(m.next_time).replace(/\n+/g, ' ')}` : ''}`; }).join('\n')).trim());
       if (Array.isArray(model?.profile) && model.profile.length) section('Profile', model.profile.slice(0, 12).map(p => `- ${String(p).replace(/^-\s*/, '').replace(/\n+/g, ' ')}`).join('\n') + `\n\n_Updated ${new Date().toISOString().slice(0, 10)} by ${model.model} from ${Object.keys(seen).length + fresh.length} trades._`);
       this.writeModelNote(this.memoryPath(), { ...mem.data, updated: new Date().toISOString().slice(0, 10), trades_learned: Object.keys(seen).length + fresh.length }, body);
       for (const e of entries) seen[e.t.path] = this.tradeKey(e.t);
@@ -201,9 +204,9 @@ export class App {
     const m = T.metrics(trades, Number(this.rules().starting_balance) || 10000);
     const mem = this.readMemory().body;
     const pick = name => (mem.match(new RegExp(`^## ${name}\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm')) || [, ''])[1].trim();
-    const lessons = pick('Lessons').split(/\n(?=### )/).filter(x => x.startsWith('### ')).slice(-6).map(x => x.split('\n').filter(l => /^### |Next time|Lost more|emotional trade|No stop/.test(l)).join('\n')).join('\n');
+    const lessons = pick('Lessons').split(/\n(?=### )/).filter(x => x.startsWith('### ')).slice(-6).map(x => x.split('\n').filter(l => /^### |Setup:|Next time|Lost more|emotional trade|No stop/.test(l)).join('\n')).join('\n');
     const line = t => `- [[${path.basename(t.path, '.md')}]] ${t.date.slice(0, 16)} ${t.asset} ${t.side} ${t.pnl >= 0 ? '+' : ''}${t.pnl} USD${t.r != null ? ` ${t.r}R` : ''}${t.emotion ? ` "${t.emotion}"` : ''}${t.tags.length ? ' ' + t.tags.map(x => '#' + x).join(' ') : ''}`;
-    const recent = trades.slice(-lines), last = trades.slice(-full).filter(t => t.thesis || t.wentWrong);
+    const seen = this.state.learned || {}, recent = trades.slice(-lines), last = trades.slice(-full).filter(t => (t.thesis || t.wentWrong) && seen[t.path] !== this.tradeKey(t));
     const notes = [...V.listNotes(this.vault, 'Psychology')].map(p => `### [[${path.basename(p, '.md')}]]\n${V.readNote(this.vault, p).body.replace(/^# .*\n/, '').trim().slice(0, 500)}`).join('\n');
     return [
       examples ? 'NOTE: the user has not logged any trade yet. These are the example paper tracks that ship with Kairos (rules-based, not the user\'s own decisions): use them only as a reference, never as the user\'s habits or psychology.' : '',
@@ -212,7 +215,7 @@ export class App {
       pick('Patterns') && !/needs a few/.test(pick('Patterns')) ? `Patterns (computed from all trades):\n${pick('Patterns')}` : '',
       lessons ? `Latest lessons from your trades:\n${lessons}` : '',
       `Recent trades:\n${recent.map(line).join('\n') || '(none yet)'}`,
-      last.length ? `Notes of the last ${last.length}:\n${last.map(t => `[[${path.basename(t.path, '.md')}]] thesis: ${t.thesis.slice(0, 220)}${t.wentWrong ? ` · went wrong: ${t.wentWrong.slice(0, 140)}` : ''}`).join('\n')}` : '',
+      last.length ? `Not in the memory yet (${last.length}):\n${last.map(t => `[[${path.basename(t.path, '.md')}]] thesis: ${t.thesis.slice(0, 220)}${t.wentWrong ? ` · went wrong: ${t.wentWrong.slice(0, 140)}` : ''}`).join('\n')}` : '',
       notes ? `Psychology notes:\n${notes}` : '',
     ].filter(Boolean).join('\n\n');
   }
