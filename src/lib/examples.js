@@ -32,7 +32,17 @@ export function pullbackTrades() {
     ...pullbackJournalEntry({ asset, t: Date.parse(opened), entry, stop, exit, qty, pnl, r, why, days, fees, ctx }), chart: `pullback-${String(k + 1).padStart(3, '0')}.webp`,
   }));
 }
-const allTrackTrades = () => [...trackTrades(), ...trendTrades(), ...pullbackTrades()];
+/** One manual demo trade on real prices, chosen after the fact to show a winning trade in the calendar. Marked as such:
+ *  it is not a strategy signal and not part of any paper track. SOL-USD on 2 Dec 2026 (Coinbase daily candle): open
+ *  72.41, high 73.65, low 70.32, close 70.47. Short at the open, stop 74.00 above the day's high, covered at the close;
+ *  $100 at risk (62.89 SOL). */
+export function demoTrades() {
+  return [{ date: '2026-12-02T00:00', asset: 'SOL-USD', side: 'short', entry: 72.41, stop: 74, exit: 70.47, size: 62.89, pnl: 122.01, r: 1.22,
+    strategy: 'Manual (demo)', emotion: 'calm', tags: 'example, demo, manual',
+    thesis: 'Demo trade, picked after the fact: every market in the journal fell on 2 Dec, so this shows a winning short on the real SOL daily candle. Not a signal from any strategy and not part of the paper tracks.\n\nShort at the open, 72.41, with the stop at 74.00 just above the day\'s high (73.65), $100 at risk. Covered at the close, 70.47: +1.22R.',
+    psychology: 'Manual paper trade, sized to 1R = $100.', wentWell: '- The stop sat above the high and never came close.', wentWrong: '' }];
+}
+const allTrackTrades = () => [...trackTrades(), ...trendTrades(), ...pullbackTrades(), ...demoTrades()];
 const copy = x => JSON.parse(JSON.stringify(x));
 function startTracks(state) {
   state.track = copy(TRACK_STATE); state.trend = copy(TREND_STATE);
@@ -49,16 +59,20 @@ export function seedExamples(root, state) {
     state.examples = V.listJournal(root).length ? 'skipped' : 'seeded';
     if (state.examples !== 'seeded') return false;
     for (const t of allTrackTrades()) V.createJournalTrade(root, t);
-    state.examplesVersion = 5; startTracks(state); return true;
+    state.examplesVersion = 6; startTracks(state); return true;
+  }
+  if (state.examples === 'seeded' && state.examplesVersion === 5) { // v6 adds the demo trade
+    for (const t of demoTrades()) V.createJournalTrade(root, t);
+    state.examplesVersion = 6; return true;
   }
   if (state.examples === 'seeded' && state.examplesVersion === 4) { // v5 adds the Pullback track next to the two others
-    for (const t of pullbackTrades()) V.createJournalTrade(root, t);
-    state.examplesVersion = 5; startPullback(state); return true;
+    for (const t of [...pullbackTrades(), ...demoTrades()]) V.createJournalTrade(root, t);
+    state.examplesVersion = 6; startPullback(state); return true;
   }
   if (state.examples === 'seeded' && (state.examplesVersion || 1) < 4) {
     removeExamples(root);
     for (const t of allTrackTrades()) V.createJournalTrade(root, t);
-    state.examplesVersion = 5; startTracks(state); return true;
+    state.examplesVersion = 6; startTracks(state); return true;
   }
   return false;
 }

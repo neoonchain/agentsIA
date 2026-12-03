@@ -92,8 +92,8 @@ test('an older example journal moves to the two tracks, keeping your own trades;
   const state = { examples: 'seeded', examplesVersion: 3, decisions: { 'Range breakout': [{ example: true }], Mine: [{ at: 'x' }] } };
   assert.equal(seedExamples(dir, state), true);
   const j = V.listJournal(dir);
-  assert.equal(j.length, 1 + 80 + 129 + 24); assert.ok(j.some(t => t.tags.includes('mine')));
-  assert.equal(state.examplesVersion, 5); assert.ok(state.track && state.trend && state.pullback);
+  assert.equal(j.length, 1 + 80 + 129 + 24 + 1); assert.ok(j.some(t => t.tags.includes('mine')));
+  assert.equal(state.examplesVersion, 6); assert.ok(state.track && state.trend && state.pullback);
   assert.equal(seedExamples(dir, state), false); // only once
   for (const n of ['Dip buyer', 'Trend rider', 'Pullback']) assert.ok(fs.existsSync(path.join(dir, 'Strategies', `${n}.md`)) && fs.existsSync(path.join(dir, 'Lessons', `${n}.md`)));
   removeExampleState(state);
@@ -108,9 +108,9 @@ test('a v4 example journal gains the Pullback track (Nasdaq 100 and gold) withou
   const state = { examples: 'seeded', examplesVersion: 4, track: { lastT: 1 }, trend: { lastT: 1 }, decisions: {} };
   assert.equal(seedExamples(dir, state), true);
   const j = V.listJournal(dir), pb = j.filter(t => t.strategy === 'Pullback');
-  assert.equal(pb.length, pullbackTrades().length); assert.equal(j.length, 1 + pb.length);
+  assert.equal(pb.length, pullbackTrades().length); assert.equal(j.length, 1 + pb.length + 1);
   assert.ok(pb.every(t => /^(XYZ100|GOLD)-XYZ$/.test(t.asset) && t.tags.includes('example')));
-  assert.equal(state.examplesVersion, 5); assert.ok(state.pullback.lastT > 0); assert.equal(state.decisions.Pullback.length, 30);
+  assert.equal(state.examplesVersion, 6); assert.ok(state.pullback.lastT > 0); assert.equal(state.decisions.Pullback.length, 30);
   assert.equal(state.track.lastT, 1); // the other tracks keep going where they were
 });
 
