@@ -137,27 +137,49 @@ function obsidianUrl(rel) {
   const sep = v.includes('\\') && !v.includes('/') ? '\\' : '/';
   return `obsidian://open?path=${encodeURIComponent(rel ? v.replace(/[\\/]+$/, '') + sep + rel.split('/').join(sep) : v)}`;
 }
-const obsidianBtn = (rel, label = 'Open in Obsidian', cls = 'btn sm') => { const u = obsidianUrl(rel); return u ? `<a class="${cls} obs" href="${esc(u)}" title="Opens Obsidian. The folder must be added there as a vault once (Open folder as vault)."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9.5 2.5 18 6l2.5 8.5-6 7.5-7-2.5-4-8z"/><path d="M9.5 2.5 12 12l2.5 10M3.5 11.5 12 12l8.5 2.5"/></svg>${label}</a>` : ''; };
+const obsidianBtn = (rel, label = 'Open in Obsidian', cls = 'btn sm') => { const u = obsidianUrl(rel); if (!u && window.__kairosWeb && !rel) return `<a href="#" class="${cls} obs" data-obs-setup>Set up Obsidian</a>`; return u ? `<a class="${cls} obs" href="${esc(u)}" title="Opens Obsidian. The folder must be added there as a vault once (Open folder as vault)."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9.5 2.5 18 6l2.5 8.5-6 7.5-7-2.5-4-8z"/><path d="M9.5 2.5 12 12l2.5 10M3.5 11.5 12 12l8.5 2.5"/></svg>${label}</a>` : ''; };
 
-/* The first time, say what Obsidian needs (the folder added as a vault once), and let you name the vault when the
-   folder sits inside one you already have. Obsidian shows "Vault not found" otherwise, and the page cannot tell. */
-function obsidianSetup(href) {
-  const web = window.__kairosWeb, p = obsPrefs() || {};
-  $('#dlgTitle').textContent = 'Open in Obsidian';
-  $('#dlgBody').innerHTML = `<p>Obsidian opens a note only from a folder it knows as a vault. Do this once:</p>
-    <ol style="margin:10px 0 14px 20px;line-height:1.7"><li>In Obsidian: <b>Open folder as vault</b> and pick <b class="mono">${esc(web?.name || settings?.vaultPath || 'your vault folder')}</b>.</li>
-    <li>Or, if that folder is <b>inside a vault you already have</b>, write that vault's name below.</li></ol>
-    ${web ? `<div class="form" style="grid-template-columns:1fr 1fr"><label>Obsidian vault name<input id="obsVault" value="${esc(p.vault || web.name)}"></label>
-    <label>Folder inside that vault<input id="obsSub" placeholder="(none: it is the vault)" value="${esc(p.sub || '')}"></label></div>` : ''}
-    <div class="row" style="margin-top:14px"><button class="btn dark" id="obsGo">Open in Obsidian</button></div>
-    <p class="sub" style="margin-top:10px">Still "Vault not found"? The name must match the vault list in Obsidian exactly.</p>`;
+/* The Obsidian guide: set it up once (folder, vault), then what is in the vault and how to get the most out of it.
+   Opens on the first Obsidian click, and from "Obsidian guide" on Overview and Team. */
+function obsidianGuide(href) {
+  const web = window.__kairosWeb, p = obsPrefs() || {}, inBrowser = web && web.kind !== 'dir';
+  const folder = web ? web.name : settings?.vaultPath;
+  const step = (n, title, body) => `<div class="og-step"><span class="og-n">${n}</span><div><b>${title}</b><div class="sub">${body}</div></div></div>`;
+  $('#dlgTitle').textContent = 'Kairos + Obsidian';
+  $('#dlgBody').innerHTML = `<p style="margin-bottom:14px">Kairos writes everything as plain notes in a folder. Obsidian is a free app that opens that folder as a <b>vault</b>: you read, search, link and edit your trades there, and Kairos reads your edits back.</p>
+    <h3 class="og-h">Set it up once</h3>
+    ${step(1, 'Install Obsidian', 'Free, on Mac, Windows, Linux, iPhone and Android: <a href="https://obsidian.md/download" target="_blank" rel="noopener noreferrer">obsidian.md/download</a>.')}
+    ${inBrowser
+      ? step(2, 'Give your journal a real folder', `Right now it lives inside this browser, where Obsidian cannot see it. ${web.canPickFolder ? 'Click the button, make a <b>new folder</b> called <b>Kairos</b> (in Documents, for example) and select it: everything is copied there and Kairos uses it from now on.<div class="row" style="margin-top:10px"><button class="btn dark sm" id="ogMove">Move my journal to a folder</button></div>' : 'Moving it needs Chrome, Edge or Brave on a computer. Here you can <a href="#" id="ogZip">download it as a .zip</a>, unzip it and open that folder in Obsidian (a copy: it will not update).'}`)
+      : step(2, 'Your folder is ready', `Kairos already keeps everything in <b class="mono">${esc(folder || 'your vault folder')}</b>.${web ? '' : ' <a href="#" id="ogCopy">Copy the path</a>'}`)}
+    ${step(3, 'Open it in Obsidian', `In Obsidian: <b>Open folder as vault</b> (on the first screen, or <i>Open another vault</i> in the vault menu) and select <b class="mono">${esc(inBrowser ? 'Kairos' : folder || 'that folder')}</b>.`)}
+    ${step(4, 'Done', 'The Obsidian buttons in Kairos now open each note right there.')}
+    ${web && !inBrowser ? `<details class="og-adv"><summary>Is that folder inside a vault you already have?</summary><div class="form" style="grid-template-columns:1fr 1fr;margin-top:10px"><label>Obsidian vault name<input id="obsVault" value="${esc(p.vault || web.name)}"></label><label>Folder inside that vault<input id="obsSub" placeholder="(none: it is the vault)" value="${esc(p.sub || '')}"></label></div></details>` : ''}
+    <h3 class="og-h">What is in the vault</h3>
+    <div class="og-grid">
+      <div><b class="mono">Trades/</b><span>One note per trade: numbers on top, your thesis, psychology and what went well or wrong below. Edit it here or in Obsidian.</span></div>
+      <div><b class="mono">Lessons/Your trades.md</b><span>Your memory: the lesson of every trade and a profile that updates itself. The agents read it before each decision.</span></div>
+      <div><b class="mono">Strategies/</b><span>Each strategy's rules in plain words. Change them and the agents follow the new version.</span></div>
+      <div><b class="mono">rules.md</b><span>Your marks and limits (risk, daily loss, drawdown). Brake enforces them on every order.</span></div>
+      <div><b class="mono">Psychology/</b><span>Your anti-tilt rules. Read by every decision.</span></div>
+      <div><b class="mono">Insights/ · Chats/ · Log/</b><span>Analyses, your Ask conversations, and a daily log of what Kairos did.</span></div>
+    </div>
+    <h3 class="og-h">Get the most out of it</h3>
+    <ul class="og-tips">
+      <li><b>Write the "Went wrong" line every time.</b> One honest sentence is what turns into a lesson.</li>
+      <li><b>Tag your emotions</b> (#fomo, #revenge, #followed-plan): the memory counts what each one costs you.</li>
+      <li><b>Open Graph view</b> in Obsidian to see which trades, lessons and strategies link to each other.</li>
+      <li><b>Edit your profile</b> in Your trades.md when it is wrong: the agents read your version.</li>
+      <li><b>Search everything</b> with Cmd/Ctrl+Shift+F, e.g. every trade where you wrote "moved the stop".</li>
+    </ul>
+    <div class="row" style="margin-top:18px">${inBrowser ? '' : `<button class="btn dark" id="ogGo">${href ? 'Open in Obsidian' : 'Open my vault in Obsidian'}</button>`}<button class="btn" id="ogDone">Close</button></div>`;
   $('#dlg').showModal();
-  $('#obsGo').onclick = () => {
-    const vault = $('#obsVault')?.value.trim(), sub = $('#obsSub')?.value.trim();
-    try { localStorage.setItem('kairos-obsidian', JSON.stringify({ ...(web ? { vault: vault || web.name, sub } : {}), ok: true })); } catch { /* private window */ }
-    const rel = href && new URL(href).searchParams.get('file'), path = href && new URL(href).searchParams.get('path');
-    $('#dlg').close(); location.href = web ? obsidianUrl(rel ? rel + '.md' : '') : href; render();
-  };
+  const save = () => { try { localStorage.setItem('kairos-obsidian', JSON.stringify({ ...(web && !inBrowser ? { vault: $('#obsVault')?.value.trim() || web.name, sub: $('#obsSub')?.value.trim() || '' } : {}), ok: true })); } catch { /* private window */ } };
+  if ($('#ogGo')) $('#ogGo').onclick = () => { save(); const rel = href ? (new URL(href).searchParams.get('file') || '') : ''; const target = web ? obsidianUrl(rel ? rel + '.md' : '') : (href || obsidianUrl('')); $('#dlg').close(); render(); location.href = target; };
+  $('#ogDone').onclick = () => { if (!inBrowser) save(); $('#dlg').close(); render(); };
+  if ($('#ogMove')) $('#ogMove').onclick = e => busy(e.currentTarget, async () => { try { await web.moveToFolder(); } catch (er) { if (er?.name !== 'AbortError') fail(er); } });
+  if ($('#ogZip')) $('#ogZip').onclick = ev => { ev.preventDefault(); web.exportZip(); };
+  if ($('#ogCopy')) $('#ogCopy').onclick = async ev => { ev.preventDefault(); try { await navigator.clipboard.writeText(folder); toast('Path copied'); } catch { toast(folder); } };
 }
 
 async function openNote(path) {
@@ -175,7 +197,6 @@ $('#dlgClose').onclick = () => $('#dlg').close();
 function renderHeader() {
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === settings.mode));
 }
-$('#themeBtn').onclick = () => { const dark = document.documentElement.dataset.theme !== 'dark'; if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme; try { localStorage.setItem('kairos-theme', dark ? 'dark' : 'light'); } catch { /* private mode */ } };
 $('#modeSeg').onclick = async e => {
   const m = e.target.closest('button')?.dataset.mode; if (!m || m === settings.mode) return;
   try { settings = await api('/settings', { method: 'PUT', body: { mode: m } }); renderHeader(); toast(m === 'team' ? 'Team mode: models split roles and review each other' : 'Solo mode: one model does everything'); if (current === 'team') render(); }
@@ -195,7 +216,7 @@ const views = {
     const s = await api('/status'); const j = s.journal;
     const free = !settings.hasApiKey;
     view.innerHTML = `
-      <div class="head"><div><h1>Overview</h1><p>${settings.web ? `Vault: ${esc(settings.vaultLabel)}.` : `Vault: <span class="mono">${esc(s.vault)}</span> · open it in Obsidian as a vault.`}</p>${obsidianBtn('', 'Open vault in Obsidian') ? `<div class="row" style="margin-top:10px">${obsidianBtn('', 'Open vault in Obsidian')}<span id="memBtn"></span><a href="#" class="sub" data-obs-setup style="align-self:center">Obsidian link settings</a></div>` : ''}</div>
+      <div class="head"><div><h1>Overview</h1><p>${settings.web ? `Vault: ${esc(settings.vaultLabel)}.` : `Vault: <span class="mono">${esc(s.vault)}</span> · open it in Obsidian as a vault.`}</p>${obsidianBtn('', 'Open vault in Obsidian') ? `<div class="row" style="margin-top:10px">${obsidianBtn('', 'Open vault in Obsidian')}<span id="memBtn"></span><a href="#" class="sub" data-obs-setup style="align-self:center">Obsidian guide</a></div>` : ''}</div>
         <div class="row"><button class="btn" data-go="journal">Log a trade</button><button class="btn dark" data-go="ask">Ask the ${settings.mode === 'team' ? 'team' : 'model'}</button></div></div>
       ${settings.web ? `<div class="banner info">Web version: running strategies trade on paper while this tab is open. For 24/7 paper trading and real money on Kraken, use the <a href="../tour#get">desktop app</a>.</div>` : ''}
       ${free ? `<div class="banner ${settings.freeAvailable ? 'info' : ''}">${settings.freeAvailable ? `You have <b>${Math.max(settings.freeLimit - settings.freeUsed, 0)} of ${settings.freeLimit}</b> free instructions (Ask or Analyse). After that, and for paper trading, add your own AI key in <a href="#team">Team</a>.` : `Connect your AI key in <a href="#team">Team</a> to use the models. Journaling works without it.`}</div>` : ''}
@@ -563,7 +584,8 @@ const views = {
         <div class="card"><h2>AI key</h2><p class="sub" style="margin:8px 0 12px">${c.hasApiKey ? `Saved (${esc(c.apiKeyHint)}). Stored only on this computer in <span class="mono">~/.kairos/config.json</span>, never in the vault.` : c.freeAvailable ? `You are on the free trial: ${Math.max(c.freeLimit - c.freeUsed, 0)} of ${c.freeLimit} instructions left. Paper trading needs your own key.` : 'Needed to use the models.'}</p>
           <p class="sub" style="margin:-4px 0 12px">Two kinds of key work. A <b>Claude key</b> (<span class="mono">sk-ant-…</span>, from <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">console.anthropic.com</a>) runs every role on Claude. An <b>OpenRouter key</b> (<span class="mono">sk-or-…</span>, from <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">openrouter.ai/keys</a>) covers Claude, GPT, Gemini, Astra and Grok with one key.${c.hasApiKey && c.apiProvider === 'anthropic' ? ' <b>Your Claude key is in use: roles set to GPT, Gemini or Grok run on Claude.</b>' : ''}</p>
           <div class="row"><input id="key" type="password" placeholder="sk-ant-… or sk-or-…" autocomplete="off" style="flex:1"><button class="btn dark" id="saveKey">Save key</button>${c.hasApiKey ? '<button class="btn red" id="delKey">Remove</button>' : ''}</div>
-          <div class="row" style="margin-top:16px;align-items:center"><span class="sub">Example trades (the paper tracks shipped with Kairos) stay in the journal until you remove them.</span><button class="btn sm" id="rmExamples">Remove examples</button></div>
+          <div class="row" style="margin-top:16px;align-items:center"><span class="sub">Read, search and edit your journal in Obsidian.</span><button class="btn sm" data-obs-setup>Obsidian guide</button></div>
+          <div class="row" style="margin-top:10px;align-items:center"><span class="sub">Example trades (the paper tracks shipped with Kairos) stay in the journal until you remove them.</span><button class="btn sm" id="rmExamples">Remove examples</button></div>
           ${c.web ? `<p class="sub" style="margin-top:16px">Vault: <b>${esc(c.vaultLabel)}</b></p><div class="row" style="margin-top:8px"><button class="btn sm" id="zipVault">Export vault (.zip)</button><button class="btn sm" id="switchVault">Use another place</button></div>`
             : `<label style="margin-top:16px">Vault folder<input id="vault" value="${esc(c.vaultPath)}"></label><button class="btn sm" id="saveVault" style="margin-top:8px">Change vault</button>`}</div>
       </div>
@@ -787,8 +809,8 @@ function showDecision(r) {
 
 document.addEventListener('click', e => {
   const rx = e.target.closest('#rmExamples'); if (rx) { busy(rx, async () => { const r = await api('/examples/remove', { method: 'POST' }); toast(`Removed ${r.removed} example trades`); render(); }); return; }
-  const ob = e.target.closest('a.obs'); if (ob && !(obsPrefs() || {}).ok) { e.preventDefault(); obsidianSetup(ob.href); return; }
-  const ob2 = e.target.closest('[data-obs-setup]'); if (ob2) { e.preventDefault(); obsidianSetup(''); return; }
+  const ob = e.target.closest('a.obs'); if (ob && !(obsPrefs() || {}).ok) { e.preventDefault(); obsidianGuide(ob.href); return; }
+  const ob2 = e.target.closest('[data-obs-setup]'); if (ob2) { e.preventDefault(); obsidianGuide(''); return; }
   const n = e.target.closest('[data-note]'); if (n && n.dataset.note) { e.preventDefault(); openNote(n.dataset.note); return; }
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
   const st = e.target.closest('[data-strat]'); if (st) { selected = st.dataset.strat; go('strategies'); }

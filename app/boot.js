@@ -24,7 +24,7 @@ async function choose() {
       <h1 style="margin:14px 0 12px">Where should your journal live?</h1>
       <p class="sub" style="margin-bottom:22px">Everything stays on your device: there is no Kairos server, and your notes and keys never leave this browser except to call the AI models you choose.</p>
       <div class="grid g2">
-        <div class="card"><h2>Your Obsidian folder</h2><p class="sub" style="margin:8px 0 16px">Pick (or create) a folder; every trade is saved there as a Markdown note you can open in Obsidian.${canPickFolder ? '' : '<br><b>Needs Chrome, Edge or Brave on a computer.</b>'}</p>
+        <div class="card"><h2>Your Obsidian folder</h2><p class="sub" style="margin:8px 0 16px">Best with Obsidian. In the window that opens, make a <b>new folder</b> (for example <b>Kairos</b>) and select it: every trade is saved there as a note Obsidian opens.${canPickFolder ? '' : '<br><b>Needs Chrome, Edge or Brave on a computer.</b>'}</p>
           <button class="btn dark" id="pickDir" ${canPickFolder ? '' : 'disabled'}>Choose a folder</button></div>
         <div class="card"><h2>Keep it in this browser</h2><p class="sub" style="margin:8px 0 16px">Works in every browser. Export it as a .zip any time to open it in Obsidian. Clearing site data deletes it.</p>
           <button class="btn" id="useBrowser">Use this browser</button></div>
@@ -76,6 +76,20 @@ async function boot() {
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     },
     async switchVault() { await vfs.flushAll(); await vfs.meta.del('vault'); location.reload(); },
+    canPickFolder,
+    /** Copy the journal kept in this browser into a folder you pick (or create), then use that folder from now on. */
+    async moveToFolder() {
+      const handle = await window.showDirectoryPicker({ id: 'kairos-vault', mode: 'readwrite', startIn: 'documents' });
+      await vfs.flushAll();
+      const files = vfs.snapshot('/vault');
+      for (const [rel, data] of Object.entries(files)) {
+        const parts = rel.split('/'), name = parts.pop(); let dir = handle;
+        for (const d of parts) dir = await dir.getDirectoryHandle(d, { create: true });
+        const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(data); await w.close();
+      }
+      await vfs.meta.set('vault', { kind: 'dir', handle, name: handle.name });
+      location.reload();
+    },
     onStatus: vfs.onStatus,
   };
   // Paper trading: same scheduler as the desktop app, while this tab is open.
