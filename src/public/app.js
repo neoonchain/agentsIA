@@ -121,11 +121,22 @@ function md(text) {
   return out + (list ? '</ul>' : '');
 }
 
+/* Open in Obsidian: an obsidian:// link to the note (or the vault). Desktop knows the folder's path; the web app knows
+   the folder's name when you picked a real folder; a vault kept inside the browser has no file Obsidian could open. */
+function obsidianUrl(rel) {
+  const web = window.__kairosWeb;
+  if (web) return web.kind === 'dir' && web.name ? `obsidian://open?vault=${encodeURIComponent(web.name)}${rel ? `&file=${encodeURIComponent(rel.replace(/\.md$/, ''))}` : ''}` : null;
+  const v = settings?.vaultPath; if (!v) return null;
+  const sep = v.includes('\\') && !v.includes('/') ? '\\' : '/';
+  return `obsidian://open?path=${encodeURIComponent(rel ? v.replace(/[\\/]+$/, '') + sep + rel.split('/').join(sep) : v)}`;
+}
+const obsidianBtn = (rel, label = 'Open in Obsidian', cls = 'btn sm') => { const u = obsidianUrl(rel); return u ? `<a class="${cls} obs" href="${esc(u)}" title="Opens Obsidian. The folder must be added there as a vault once (Open folder as vault)."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9.5 2.5 18 6l2.5 8.5-6 7.5-7-2.5-4-8z"/><path d="M9.5 2.5 12 12l2.5 10M3.5 11.5 12 12l8.5 2.5"/></svg>${label}</a>` : ''; };
+
 async function openNote(path) {
   try {
     const n = await api('/note?path=' + encodeURIComponent(path));
     $('#dlgTitle').textContent = path;
-    $('#dlgBody').innerHTML = `${n.data.image ? '<img class="dlg-shot" alt="Trade screenshot">' : ''}<dl class="fm">${Object.entries(n.data).filter(([k]) => k !== 'image').map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : v)}</dd>`).join('')}</dl>${md(n.body.replace(/!\[\[[^\]]+\]\]\n*/g, ''))}`;
+    $('#dlgBody').innerHTML = `${obsidianBtn(path) ? `<div class="row" style="margin-bottom:12px">${obsidianBtn(path)}</div>` : ''}${n.data.image ? '<img class="dlg-shot" alt="Trade screenshot">' : ''}<dl class="fm">${Object.entries(n.data).filter(([k]) => k !== 'image').map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? v.join(', ') : v)}</dd>`).join('')}</dl>${md(n.body.replace(/!\[\[[^\]]+\]\]\n*/g, ''))}`;
     if (n.data.image) imageUrl(String(n.data.image)).then(u => { const im = $('#dlgBody .dlg-shot'); if (im) im.src = u; }).catch(() => $('#dlgBody .dlg-shot')?.remove());
     $('#dlg').showModal();
   } catch (e) { fail(e); }
@@ -161,7 +172,7 @@ const views = {
     const s = await api('/status'); const j = s.journal;
     const free = !settings.hasApiKey;
     view.innerHTML = `
-      <div class="head"><div><h1>Overview</h1><p>${settings.web ? `Vault: ${esc(settings.vaultLabel)}.` : `Vault: <span class="mono">${esc(s.vault)}</span> · open it in Obsidian as a vault.`}</p></div>
+      <div class="head"><div><h1>Overview</h1><p>${settings.web ? `Vault: ${esc(settings.vaultLabel)}.` : `Vault: <span class="mono">${esc(s.vault)}</span> · open it in Obsidian as a vault.`}</p>${obsidianBtn('', 'Open vault in Obsidian') ? `<div class="row" style="margin-top:10px">${obsidianBtn('', 'Open vault in Obsidian')}${obsidianBtn('Lessons/Your trades.md', 'Your memory')}</div>` : ''}</div>
         <div class="row"><button class="btn" data-go="journal">Log a trade</button><button class="btn dark" data-go="ask">Ask the ${settings.mode === 'team' ? 'team' : 'model'}</button></div></div>
       ${settings.web ? `<div class="banner info">Web version: running strategies trade on paper while this tab is open. For 24/7 paper trading and real money on Kraken, use the <a href="../tour#get">desktop app</a>.</div>` : ''}
       ${free ? `<div class="banner ${settings.freeAvailable ? 'info' : ''}">${settings.freeAvailable ? `You have <b>${Math.max(settings.freeLimit - settings.freeUsed, 0)} of ${settings.freeLimit}</b> free instructions (Ask or Analyse). After that, and for paper trading, add your own AI key in <a href="#team">Team</a>.` : `Connect your AI key in <a href="#team">Team</a> to use the models. Journaling works without it.`}</div>` : ''}
@@ -675,7 +686,7 @@ async function renderStrategy(name) {
       ${a.paused ? `<p class="sub neg" style="margin-top:4px">Paused: ${esc(a.paused.reason)}</p>` : ''}</div>
       <div class="row">${running ? '<button class="btn" data-act="stop">Stop</button>' : `<button class="btn dark" data-act="start" ${s.draft ? 'disabled title="Draft: set draft: false in the note first"' : ''}>Start on paper</button>`}
         <button class="btn" data-act="run" data-busy="Deciding">Run a decision now</button>${pos.length ? '<button class="btn red" data-act="close-all">Close all & stop</button>' : '<button class="btn sm" data-act="reset">Reset account</button>'}
-        <button class="btn sm" data-note="${esc(s.path)}">Open note</button><button class="btn sm" onclick="document.querySelector('.decs').scrollIntoView({behavior:'smooth'})">How the AI decided ↓</button></div></div>
+        <button class="btn sm" data-note="${esc(s.path)}">Open note</button>${obsidianBtn(s.path, 'Obsidian')}<button class="btn sm" onclick="document.querySelector('.decs').scrollIntoView({behavior:'smooth'})">How the AI decided ↓</button></div></div>
       <div class="grid g4">
         <div class="stat"><span class="eyebrow">Paper equity</span><div class="n">$${s.equity.toLocaleString('en-US')}</div></div>
         <div class="stat"><span class="eyebrow">Closed trades</span><div class="n">${m.count}</div></div>

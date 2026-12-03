@@ -68,7 +68,7 @@ async function boot() {
   const handle = createApi(app);
   window.__kairosApi = (method, url, body) => { const u = new URL(url, location.origin); return handle(method, u.pathname, u.searchParams, body); };
   window.__kairosWeb = {
-    kind: v.kind, label: globalThis.KAIROS_VAULT_LABEL,
+    kind: v.kind, label: globalThis.KAIROS_VAULT_LABEL, name: v.kind === 'dir' ? v.name : null,
     exportZip() {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(zip(vfs.snapshot('/vault')));
