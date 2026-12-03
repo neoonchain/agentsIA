@@ -174,12 +174,7 @@ $('#dlgClose').onclick = () => $('#dlg').close();
 /* ---------- header ---------- */
 function renderHeader() {
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === settings.mode));
-  const k = $('#keyPill');
-  if (settings.hasApiKey) { k.className = 'keypill ok'; k.textContent = 'AI key ' + settings.apiKeyHint; }
-  else if (settings.freeAvailable) { const left = Math.max(settings.freeLimit - settings.freeUsed, 0); k.className = 'keypill' + (left ? '' : ' warn'); k.textContent = `${left}/${settings.freeLimit} free left`; }
-  else { k.className = 'keypill warn'; k.textContent = 'Connect AI'; }
 }
-$('#keyPill').onclick = () => go('team');
 $('#themeBtn').onclick = () => { const dark = document.documentElement.dataset.theme !== 'dark'; if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme; try { localStorage.setItem('kairos-theme', dark ? 'dark' : 'light'); } catch { /* private mode */ } };
 $('#modeSeg').onclick = async e => {
   const m = e.target.closest('button')?.dataset.mode; if (!m || m === settings.mode) return;
