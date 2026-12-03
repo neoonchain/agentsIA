@@ -13,6 +13,8 @@ const num = (k, d) => { const v = Number(process.env[k]); return Number.isFinite
 export function loadSettings() {
   return {
     apiKey: env('OPENROUTER_API_KEY', ''),
+    anthropicKey: env('ANTHROPIC_API_KEY', ''),   // set this instead to run the free trial on Claude only
+    anthropicUrl: env('ANTHROPIC_URL', 'https://api.anthropic.com/v1/messages'),
     upstream: env('OPENROUTER_URL', 'https://openrouter.ai/api/v1/chat/completions'),
     port: num('PORT', 8787),
     host: env('HOST', '0.0.0.0'),
@@ -66,7 +68,8 @@ class Store {
 }
 
 export function createProxy(S = loadSettings()) {
-  if (!S.apiKey) throw new Error('OPENROUTER_API_KEY is required');
+  if (!S.apiKey && !S.anthropicKey) throw new Error('OPENROUTER_API_KEY or ANTHROPIC_API_KEY is required');
+  const viaClaude = !S.apiKey && !!S.anthropicKey;
   const store = new Store(S.dataFile);
   const tickets = new Map();   // token → ticket
   const hits = new Map();      // ip → {n, reset}
@@ -120,6 +123,7 @@ export function createProxy(S = loadSettings()) {
     if (chars > S.maxPromptChars) throw err(413, 'Prompt too long for the free trial');
     const maxTokens = Math.min(Math.max(Number(body.max_tokens) || 1000, 1), S.maxTokens);
     t.calls++;
+    if (viaClaude) return claudeTrial(t, body.model, messages, maxTokens);
     let r;
     try {
       r = await fetch(S.upstream, {
@@ -138,6 +142,29 @@ export function createProxy(S = loadSettings()) {
     store.dirty = true;
     return { choices: [{ message: { content: j.choices?.[0]?.message?.content ?? '' } }], usage: { cost: Number.isFinite(cost) ? cost : null },
       remaining: remaining(t.installId, t.ipHash) };
+  }
+
+  /** Free trial on the Claude API: Claude models as asked, anything else on Claude Sonnet 5.5; cost from the token counts. */
+  async function claudeTrial(t, asked, messages, maxTokens) {
+    const model = /^anthropic\//.test(asked) ? asked.replace(/^anthropic\//, '').replace(/\./g, '-') : 'claude-sonnet-5-5';
+    const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
+    let r;
+    try {
+      r = await fetch(S.anthropicUrl || 'https://api.anthropic.com/v1/messages', {
+        method: 'POST', signal: AbortSignal.timeout(180000),
+        headers: { 'x-api-key': S.anthropicKey, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01', 'content-type': 'application/json' },
+        // thinking is always on: room for it, low effort, the answer still capped by the free trial's own limit
+        body: JSON.stringify({ model, max_tokens: Math.max(maxTokens * 4, 8000), system, messages: messages.filter(m => m.role !== 'system'), output_config: { effort: 'low' }, fallbacks: 'default' }),
+      });
+    } catch (e) { t.calls--; throw err(502, 'Could not reach the Claude API'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { t.calls--; throw err(502, `Upstream error: ${j.error?.message || r.status}`); }
+    const PRICE = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-fable-5-1': [10, 50] }, [pi, po] = PRICE[j.model || model] || [10, 50];
+    const u = j.usage || {}, cost = ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * pi / 1e6 + (u.output_tokens || 0) * po / 1e6;
+    const day = store.day(); day.costUsd += cost || 0.05;
+    countTicket(t); store.dirty = true;
+    const text = j.stop_reason === 'refusal' ? '' : (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    return { choices: [{ message: { content: text } }], usage: { cost: +cost.toFixed(5) }, remaining: remaining(t.installId, t.ipHash) };
   }
 
   const server = http.createServer(async (req, res) => {

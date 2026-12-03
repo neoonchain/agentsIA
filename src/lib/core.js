@@ -5,7 +5,7 @@ import { loadConfig, saveConfig, MODELS } from './config.js';
 import * as V from './vault.js';
 import * as T from './trading.js';
 import { getPrice, getCandles, getDailyCandles, getDailyRange, dailyTrend, candleSummary, validAsset } from './market.js';
-import { openInstruction, closeInstruction, chat, parseJSON } from './llm.js';
+import { openInstruction, closeInstruction, chat, parseJSON, providerOf } from './llm.js';
 import * as K from './kraken.js';
 import * as L from './live.js';
 import { seedExamples, attachExampleCharts } from './examples.js';
@@ -98,7 +98,8 @@ export class App {
 
   /* ---------- models ---------- */
   model(role) {
-    const key = this.config.mode === 'solo' ? this.config.soloModel : this.config.roles[role];
+    let key = this.config.mode === 'solo' ? this.config.soloModel : this.config.roles[role];
+    if (providerOf(this.config.apiKey) === 'anthropic' && !/^anthropic\//.test(this.config.models[key] || MODELS[key].id)) key = role === 'lead' ? 'opus' : 'sonnet';
     return { key, id: this.config.models[key] || MODELS[key].id, label: MODELS[key].label };
   }
   roleOn(role) { return this.config.mode === 'team' && this.config.enabledRoles[role]; }

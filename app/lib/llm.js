@@ -1,9 +1,18 @@
-// OpenRouter client. One endpoint for Claude, GPT, Astra, Gemini and Grok.
+// Model client. Two kinds of key:
+//   - an Anthropic key (sk-ant-...): calls go straight to the Claude API; every role runs on Claude
+//   - an OpenRouter key (sk-or-...) or anything else: one endpoint for Claude, GPT, Astra, Gemini and Grok
+// Raw fetch on purpose: the app has no runtime dependencies and the same file runs in the browser.
 import { saveConfig, freeProxyUrl } from './config.js';
 
 export class NeedKeyError extends Error {
   constructor(msg) { super(msg); this.code = 'NEED_KEY'; this.status = 402; }
 }
+
+/** Which provider a key belongs to. */
+export const providerOf = key => (/^sk-ant-/.test(String(key || '').trim()) ? 'anthropic' : 'openrouter');
+/** Kairos model ids ("anthropic/claude-opus-5.5") to Claude API ids ("claude-opus-5-5"). */
+export const claudeId = id => String(id).replace(/^~?anthropic\//, '').replace(/\./g, '-');
+export const ANTHROPIC_VERSION = '2026-10-21';
 
 let mockFn = null;
 /** Tests replace the network with fn({task, role, modelId, system, user}) → string. */
@@ -41,6 +50,7 @@ export async function chat(ins, { modelId, system, user, task, role, maxTokens =
   ins.calls++;
   if (mockFn) return mockFn({ task, role, modelId, system, user, images });
   if (ins.ticket) return proxyChat(ins, { modelId, system, user, maxTokens }); // free trial: text only
+  if (providerOf(ins.key) === 'anthropic') return anthropicChat(ins, { modelId, system, user, maxTokens, web, images });
   const content = images.length ? [{ type: 'text', text: user }, ...images.map(url => ({ type: 'image_url', image_url: { url } }))] : user;
   const body = { model: modelId, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content }] };
   if (web) body.plugins = [{ id: 'web', max_results: 3 }];
@@ -62,6 +72,37 @@ export async function chat(ins, { modelId, system, user, task, role, maxTokens =
   }
   const text = j.choices?.[0]?.message?.content;
   if (typeof text !== 'string' || !text.trim()) throw new Error(`${modelId} returned an empty answer`);
+  return text;
+}
+
+/** One Claude API call (Messages API). Thinking is always on for the current models: max_tokens leaves it room, and
+ *  short structured tasks run at low effort. A refusal is retried server-side on a fallback model ("default"). */
+async function anthropicChat(ins, { modelId, system, user, maxTokens, web, images }) {
+  const model = claudeId(modelId);
+  const content = [
+    ...images.map(url => { const m = /^data:(image\/[a-z+]+);base64,(.+)$/.exec(url); return m ? { type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } } : { type: 'image', source: { type: 'url', url } }; }),
+    { type: 'text', text: user },
+  ];
+  const body = { model, max_tokens: 16000, system, messages: [{ role: 'user', content }], output_config: { effort: maxTokens <= 1000 ? 'low' : 'medium' }, fallbacks: 'default' };
+  if (web) body.tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }];
+  const headers = { 'x-api-key': ins.key.trim(), 'anthropic-version': ANTHROPIC_VERSION, 'anthropic-beta': 'server-side-fallback-2026-07-01', 'content-type': 'application/json' };
+  if (typeof window !== 'undefined') headers['anthropic-dangerous-direct-browser-access'] = 'true'; // the web app: your own key, from your own browser
+  let r;
+  try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
+  catch (e) { ins.calls--; throw new Error(`Could not reach the Claude API: ${e.message}`); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    ins.calls--;
+    const msg = j.error?.message || `HTTP ${r.status}`;
+    if (r.status === 401 || r.status === 403) throw new NeedKeyError(`Anthropic rejected your Claude key (${msg}).`);
+    if (/credit balance/i.test(msg)) throw new NeedKeyError(`Your Anthropic account has no credits left (${msg}).`);
+    if (r.status === 429) throw new Error(`Claude rate limit reached, try again in a minute (${msg}).`);
+    if (r.status === 529) throw new Error('Claude is overloaded right now, try again shortly.');
+    throw new Error(`${model}: ${msg}`);
+  }
+  if (j.stop_reason === 'refusal') throw new Error(`${model} declined this request${j.stop_details?.explanation ? `: ${j.stop_details.explanation}` : ''}.`);
+  const text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  if (!text.trim()) throw new Error(`${model} returned an empty answer${j.stop_reason === 'max_tokens' ? ' (ran out of tokens)' : ''}`);
   return text;
 }
 

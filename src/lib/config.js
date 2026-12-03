@@ -125,6 +125,6 @@ export function publicConfig(c) {
   const { apiKey, installId, kraken, xBearer, ...rest } = c;
   rest.news = { ...c.news, webhookToken: undefined };
   const left = c.freeRemaining ?? FREE_LIMIT;
-  return { ...rest, hasApiKey: !!apiKey, apiKeyHint: apiKey ? '…' + apiKey.slice(-4) : '', freeLimit: FREE_LIMIT, freeUsed: Math.max(FREE_LIMIT - left, 0),
+  return { ...rest, hasApiKey: !!apiKey, apiProvider: /^sk-ant-/.test(String(apiKey || '').trim()) ? 'anthropic' : apiKey ? 'openrouter' : null, apiKeyHint: apiKey ? '…' + apiKey.slice(-4) : '', freeLimit: FREE_LIMIT, freeUsed: Math.max(FREE_LIMIT - left, 0),
     freeAvailable: !!freeProxyUrl(c), hasXBearer: !!xBearer, web: !!globalThis.KAIROS_WEB, vaultLabel: globalThis.KAIROS_VAULT_LABEL || c.vaultPath, hasKraken: !!kraken, krakenHint: kraken ? '…' + kraken.key.slice(-4) : '', krakenCheckedAt: kraken?.checkedAt || null, catalog: { models: MODELS, roles: ROLES } };
 }

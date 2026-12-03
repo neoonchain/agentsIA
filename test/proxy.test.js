@@ -133,3 +133,25 @@ test('the app uses the proxy for Ask, counts down, then asks for a key; trading 
   delete process.env.KAIROS_FREE_PROXY;
   proxy.server.close();
 });
+
+test('the free trial can run on a Claude key: Claude API format, other models on Sonnet, cost from tokens, key never returned', async () => {
+  const got = [];
+  const claude = http.createServer(async (req, res) => {
+    let b = ''; for await (const c of req) b += c; got.push({ h: req.headers, body: JSON.parse(b) });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ model: JSON.parse(b).model, stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Claude says hi' }], usage: { input_tokens: 1000, output_tokens: 500 } }));
+  });
+  await new Promise(r => claude.listen(0, '127.0.0.1', r));
+  await startProxy({ apiKey: '', anthropicKey: 'sk-ant-operator-SECRET', anthropicUrl: `http://127.0.0.1:${claude.address().port}` });
+  const s = await post('/v1/free/start', { installId: id(77) });
+  const a = await post('/v1/free/chat', { ticket: s.j.ticket, model: 'anthropic/claude-opus-5.5', messages: [{ role: 'system', content: 'be brief' }, { role: 'user', content: 'hi' }] });
+  assert.equal(a.status, 200); assert.equal(a.j.choices[0].message.content, 'Claude says hi');
+  assert.ok(Math.abs(a.j.usage.cost - (1000 * 4 + 500 * 20) / 1e6) < 1e-6, 'opus 5.5 at $4/$20');
+  const g = await post('/v1/free/chat', { ticket: s.j.ticket, model: 'openai/gpt-6.1-terra', messages: msg });
+  assert.equal(g.status, 200);
+  assert.equal(got[0].body.model, 'claude-opus-5-5'); assert.equal(got[1].body.model, 'claude-sonnet-5-5');
+  assert.equal(got[0].body.system, 'be brief'); assert.deepEqual(got[0].body.messages, [{ role: 'user', content: 'hi' }]);
+  assert.equal(got[0].h['x-api-key'], 'sk-ant-operator-SECRET'); assert.equal(got[0].h['anthropic-version'], '2026-10-21');
+  assert.ok(!JSON.stringify([a.j, g.j]).includes('SECRET'));
+  proxy.server.close(); claude.close();
+});

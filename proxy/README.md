@@ -2,6 +2,8 @@
 
 A small server that holds **your** OpenRouter key so it never ships inside the app. Each install gets 2 free instructions (Ask or Analyse). After that, users add their own key. No dependencies.
 
+**Which key:** `OPENROUTER_API_KEY` (all seven models) or `ANTHROPIC_API_KEY` (a Claude key, `sk-ant-…`: Claude models as asked, every other model on Claude Sonnet 5.5, cost worked out from the token counts for `DAILY_BUDGET_USD`). If both are set, OpenRouter is used.
+
 ## Run locally
 
 ```bash

@@ -401,3 +401,26 @@ test('memory: each of your trades is learned once into Lessons/Your trades.md, a
   assert.match(V.readNote(app.vault, 'Lessons/Your trades.md').body, /- Setup: A long thesis about the range/); // the thesis lives in the memory as one line
   assert.match(ctx, /Setup: /); assert.doesNotMatch(ctx, /Not in the memory yet/); assert.ok(!ctx.includes(long.slice(0, 120)), 'no full thesis re-read once learned');
 });
+
+test('a Claude key (sk-ant-) calls the Claude API directly; every role runs on Claude; errors are clear', async () => {
+  const { chat, providerOf, claudeId } = await import('../src/lib/llm.js');
+  assert.equal(providerOf('sk-ant-api03-x'), 'anthropic'); assert.equal(providerOf('sk-or-v1-x'), 'openrouter');
+  assert.equal(claudeId('anthropic/claude-opus-5.5'), 'claude-opus-5-5'); assert.equal(claudeId('anthropic/claude-fable-5.1'), 'claude-fable-5-1');
+  const app = freshApp('claude-key'); app.setConfig(updateConfig(app.config, { apiKey: 'sk-ant-test', mode: 'team' }));
+  for (const role of ['lead', 'reviewer', 'charts', 'psychology']) assert.match(app.model(role).id, /^anthropic\//, role);
+  setMockLLM(null);
+  const sent = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, o) => { sent.push({ url, o, body: JSON.parse(o.body) });
+    if (o.headers['x-api-key'] === 'sk-ant-bad') return new Response(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }), { status: 401 });
+    return new Response(JSON.stringify({ model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"ok": true}' }], usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 }); };
+  try {
+    const out = await chat({ key: 'sk-ant-test', calls: 0 }, { modelId: 'anthropic/claude-opus-5.5', system: 'sys', user: 'hello', maxTokens: 600, images: ['data:image/webp;base64,AAAA'] });
+    assert.equal(out, '{"ok": true}');
+    const r = sent[0];
+    assert.equal(r.url, 'https://api.anthropic.com/v1/messages'); assert.equal(r.o.headers['anthropic-version'], '2026-10-21'); assert.equal(r.o.headers['x-api-key'], 'sk-ant-test');
+    assert.equal(r.body.model, 'claude-opus-5-5'); assert.equal(r.body.system, 'sys'); assert.equal(r.body.output_config.effort, 'low');
+    assert.deepEqual(r.body.messages[0].content[0], { type: 'image', source: { type: 'base64', media_type: 'image/webp', data: 'AAAA' } });
+    assert.equal(r.body.messages[0].content.at(-1).text, 'hello'); assert.equal(r.body.temperature, undefined);
+    await assert.rejects(chat({ key: 'sk-ant-bad', calls: 0 }, { modelId: 'anthropic/claude-sonnet-5.5', system: 's', user: 'u' }), e => e.code === 'NEED_KEY');
+  } finally { globalThis.fetch = realFetch; }
+});
