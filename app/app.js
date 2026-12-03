@@ -881,30 +881,6 @@ function openShare(trades, month){
   $('#dlg').addEventListener('close', () => cancelAnimationFrame(raf), { once: true });
 }
 
-/* opening loader: 0 → 100 over the pixel wave, like the website, every time the app opens */
-(function opening() {
-  const el = document.getElementById('loader'); if (!el) return;
-  const cv = document.getElementById('ldPx'), ctx = cv.getContext('2d'), CELL = 20, n = document.getElementById('ldN'), bar = document.getElementById('ldB');
-  const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-  let W = 0, H = 0, t = Math.random() * 100, done = false;
-  const size = () => { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
-  const draw = () => { ctx.clearRect(0, 0, W, H); const cols = Math.ceil(W / CELL) + 1, rows = Math.ceil(H / CELL) + 1;
-    for (let i = 0; i < cols; i++) { const u = i / cols, cy = (.62 + .1 * Math.sin(u * 6.5 + t * .3 + 1) + .05 * Math.sin(u * 17 - t * .45)) * H, bw = .14 * H;
-      for (let j = 0; j < rows; j++) { const x = i * CELL, y = j * CELL, h = hash(i, j), fl = .5 + .5 * Math.sin(t * 1.3 + h * 40), v = 1 - Math.abs(y - cy) / bw + (h - .5) * .55 + (fl - .5) * .25;
-        if (v > .62) { ctx.fillStyle = u > .55 ? '#0055ff' : '#1d3cb0'; ctx.fillRect(x + 3, y + 3, 13, 13); }
-        else if (v > .42) { ctx.fillStyle = u > .4 ? '#4d8dff' : '#2a4dd0'; ctx.fillRect(x + 4, y + 4, 10, 10); }
-        else if (v > .22 && h > .45) { ctx.fillStyle = '#97e6ff'; ctx.fillRect(x + 6, y + 6, 6, 6); }
-        else { ctx.fillStyle = 'rgba(151,230,255,.16)'; ctx.fillRect(x + 8, y + 8, 2, 2); } } } };
-  size(); addEventListener('resize', size);
-  const t0 = performance.now(), D = 2000;
-  (function step(ts) {
-    if (done) return; t += .05; draw();
-    const p = Math.min(1, (ts - t0) / D), v = Math.round((1 - Math.pow(1 - p, 3)) * 100); n.textContent = v; bar.style.width = v + '%';
-    if (p < 1) return requestAnimationFrame(step);
-    done = true; setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 1100); }, 160);
-  })(t0);
-})();
-
 let newsSeen = null, lastNotified = null;
 /* sounds, made in the browser (nothing to download): each one a few short notes */
 const SOUNDS = { chime: 'Chime', ping: 'Ping', pop: 'Pop', alert: 'Alert', alarm: 'Alarm', coin: 'Coin', none: 'No sound' };
