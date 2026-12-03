@@ -100,7 +100,7 @@ function openWallet() {
   const rf = $('#wRefresh'); if (rf) rf.onclick = () => busy(rf, async () => { await api('/auth/verify-refresh').catch(() => null); await refreshGate(); openWallet(); });
   const out = $('#wOut'); if (out) out.onclick = () => busy(out, async () => { await api('/auth/logout', { method: 'POST' }); $('#dlg').close(); await refreshGate(); render(); });
 }
-$('#walletBtn').onclick = openWallet;
+if ($('#walletBtn')) $('#walletBtn').onclick = openWallet;
 async function busy(btn, fn) {
   const label = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + esc(btn.dataset.busy || 'Working');
   try { return await fn(); } catch (e) { fail(e); } finally { btn.disabled = false; btn.innerHTML = label; }

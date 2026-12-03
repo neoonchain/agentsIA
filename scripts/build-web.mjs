@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 // Builds the static site for Netlify (or any static host) into ./site:
 //   /            landing page
 //   /app/        the web app: same UI and engine as the desktop app, running in the browser
@@ -37,5 +38,6 @@ const appFiles = []; (function walk(d, rel) { for (const e of fs.readdirSync(d, 
 const pre = ['./', 'tour', 'manifest.webmanifest', 'app/', ...appFiles.filter(f => f !== 'app/index.html'), 'assets/ia.jpg', 'assets/favicon.svg', 'assets/icon-192.png'];
 const sw = fs.readFileSync(path.join(out, 'sw.js'), 'utf8');
 if (!sw.includes('const PRECACHE = [];')) throw new Error('sw.js PRECACHE placeholder not found');
-fs.writeFileSync(path.join(out, 'sw.js'), sw.replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(pre)};`));
+const buildId = crypto.createHash('sha256').update(appFiles.map(f => f + fs.statSync(path.join(out, f)).size + fs.readFileSync(path.join(out, f)).subarray(0, 4096).toString('base64')).join('|')).digest('hex').slice(0, 10);
+fs.writeFileSync(path.join(out, 'sw.js'), sw.replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(pre)};`).replace("const CACHE = 'kairos-v2';", `const CACHE = 'kairos-${buildId}';`));
 console.log(`Built ${out} (free-trial proxy: ${freeProxy || 'none'})`);

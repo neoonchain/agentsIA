@@ -37,9 +37,13 @@ const server = http.createServer((req, res) => {
   const headers = {
     'Content-Type': TYPES[ext] || 'application/octet-stream',
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
-    // pages and the service worker always revalidate; images and the rest may be cached for an hour
-    'Cache-Control': ext === '.html' || name === 'sw.js' || ext === '.webmanifest' ? 'no-cache' : 'public, max-age=3600',
+    // pages, code and the service worker always revalidate, so a page never runs with code from another version;
+    // images and fonts may be cached for an hour
+    'Cache-Control': ['.html', '.js', '.mjs', '.css', '.json', '.webmanifest'].includes(ext) || name === 'sw.js' ? 'no-cache' : 'public, max-age=3600',
   };
+  const st = fs.statSync(file), tag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+  headers.ETag = tag;
+  if (req.headers['if-none-match'] === tag) { res.writeHead(304, headers); return res.end(); }
   if (name === 'sw.js') headers['Service-Worker-Allowed'] = '/';
   res.writeHead(200, headers);
   if (req.method === 'HEAD') return res.end();
