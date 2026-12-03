@@ -77,6 +77,8 @@ async function boot() {
     },
     async switchVault() { await vfs.flushAll(); await vfs.meta.del('vault'); location.reload(); },
     canPickFolder,
+    /** Has Obsidian opened this folder as a vault? (Obsidian keeps a .obsidian folder inside every vault it knows.) */
+    async inObsidian() { if (v.kind !== 'dir') return false; try { await v.handle.getDirectoryHandle('.obsidian'); return true; } catch { return false; } },
     /** Copy the journal into a folder you pick (a new one, or a vault you already have in Obsidian), then use that
      *  folder from now on. Notes already in that folder are never overwritten. */
     async moveToFolder() {

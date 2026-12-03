@@ -195,10 +195,15 @@ const views = {
 
   async overview() {
     const s = await api('/status'); const j = s.journal;
+    const web = window.__kairosWeb;
+    if (web?.kind === 'dir' && web.inObsidian) setTimeout(async () => { const box = $('#obsWarn'); if (!box || await web.inObsidian()) return;
+      box.innerHTML = `<div class="banner" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>Obsidian has not opened this folder yet.</b> If your Obsidian vault looks empty, it is a different folder: connect Kairos to it and everything appears there.</span><button class="btn dark sm" id="obsConnect">Use my Obsidian vault</button></div>`;
+      $('#obsConnect').onclick = e => busy(e.currentTarget, async () => { try { localStorage.setItem('kairos-obsidian-v2', JSON.stringify({ ok: true })); } catch { /* private window */ } try { await web.moveToFolder(); } catch (er) { if (er?.name !== 'AbortError') fail(er); } }); }, 0);
     const free = !settings.hasApiKey;
     view.innerHTML = `
       <div class="head"><div><h1>Overview</h1><p>${settings.web ? `Vault: ${esc(settings.vaultLabel)}.` : `Vault: <span class="mono">${esc(s.vault)}</span> · open it in Obsidian as a vault.`}</p>${obsidianBtn('', 'Open vault in Obsidian') ? `<div class="row" style="margin-top:10px">${obsidianBtn('', 'Open vault in Obsidian')}<span id="memBtn"></span><a href="#" class="sub" data-obs-setup style="align-self:center">Vault not found? Set it up</a></div>` : ''}</div>
         <div class="row"><button class="btn" data-go="journal">Log a trade</button><button class="btn dark" data-go="ask">Ask the ${settings.mode === 'team' ? 'team' : 'model'}</button></div></div>
+      <div id="obsWarn"></div>
       ${settings.web ? `<div class="banner info">Web version: running strategies trade on paper while this tab is open. For 24/7 paper trading and real money on Kraken, use the <a href="../tour#get">desktop app</a>.</div>` : ''}
       ${free ? `<div class="banner ${settings.freeAvailable ? 'info' : ''}">${settings.freeAvailable ? `You have <b>${Math.max(settings.freeLimit - settings.freeUsed, 0)} of ${settings.freeLimit}</b> free instructions (Ask or Analyse). After that, and for paper trading, add your own AI key in <a href="#team">Team</a>.` : `Connect your AI key in <a href="#team">Team</a> to use the models. Journaling works without it.`}</div>` : ''}
       <div class="grid g4">
