@@ -412,6 +412,7 @@ label.ri input{width:auto}
 .og-step .sub{margin-top:3px;line-height:1.5}
 .og-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.og-grid>div{padding:12px 14px;border-radius:12px;background:var(--soft);display:flex;flex-direction:column;gap:4px}.og-grid span{font-size:13.5px;color:var(--mute);line-height:1.45}
 .og-tips{margin-left:18px;line-height:1.7}.og-tips li{font-size:14.5px}
+.og-warn{margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--soft);font-size:13.5px}
 .og-adv{margin-top:10px}.og-adv summary{cursor:pointer;color:var(--mute);font-size:14px}
 @media (max-width:640px){.og-grid{grid-template-columns:1fr}}
 .btn.obs{display:inline-flex;align-items:center;gap:7px;text-decoration:none}.btn.obs svg{color:#7c3aed}

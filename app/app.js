@@ -124,7 +124,7 @@ function md(text) {
 /* Open in Obsidian: an obsidian:// link to the note (or the vault). Desktop knows the folder's path; the web app knows
    the folder's name when you picked a real folder; a vault kept inside the browser has no file Obsidian could open. */
 // Your answer to "which Obsidian vault is this folder?" (only the web app needs it: Obsidian links by vault name there)
-const obsPrefs = () => { try { return JSON.parse(localStorage.getItem('kairos-obsidian') || 'null'); } catch { return null; } };
+const obsPrefs = () => { try { return JSON.parse(localStorage.getItem('kairos-obsidian-v2') || 'null'); } catch { return null; } };
 function obsidianUrl(rel) {
   const web = window.__kairosWeb;
   if (web) {
@@ -150,14 +150,14 @@ function obsidianGuide(href) {
     ${step(1, 'Install Obsidian', '<a href="https://obsidian.md/download" target="_blank" rel="noopener noreferrer">obsidian.md/download</a>')}
     ${inBrowser
       ? step(2, 'Move your journal to a folder', web.canPickFolder ? 'Create a new folder called <b>Kairos</b> and select it.<div style="margin-top:8px"><button class="btn dark sm" id="ogMove">Choose the folder</button></div>' : 'Needs Chrome, Edge or Brave on a computer. Or <a href="#" id="ogZip">download a .zip</a> (a copy that will not update).')
-      : step(2, 'Your folder', `<b class="mono">${esc(folder || 'your vault folder')}</b>${web ? '' : ' · <a href="#" id="ogCopy">copy path</a>'}`)}
-    ${step(3, 'In Obsidian: Open folder as vault', `Select <b>${esc(inBrowser ? 'Kairos' : folder || 'that folder')}</b>, then open <b>Start here</b>.`)}
+      : step(2, 'Add the folder to Obsidian, once', `Open the Obsidian app → <b>Open folder as vault</b> (on its first screen, or the vault switcher at the bottom left → <i>Open another vault</i>) → select <b>${esc(folder || 'your vault folder')}</b>${web ? '' : ' (<a href="#" id="ogCopy">copy path</a>)'}.<div class="og-warn">Skip this and Obsidian says <b>Vault not found</b>: it only opens folders it already knows.</div>`)}
+    ${inBrowser ? step(3, 'In Obsidian: Open folder as vault', 'Select <b>Kairos</b>, then open <b>Start here</b>.') : step(3, 'Done', 'Click below. From now on every Obsidian button in Kairos opens the note there.')}
     ${web && !inBrowser ? `<details class="og-adv"><summary>Folder inside another vault?</summary><div class="form" style="grid-template-columns:1fr 1fr;margin-top:10px"><label>Vault name<input id="obsVault" value="${esc(p.vault || web.name)}"></label><label>Folder inside it<input id="obsSub" placeholder="(none)" value="${esc(p.sub || '')}"></label></div></details>` : ''}
-    <div class="row" style="margin-top:18px">${inBrowser ? '' : `<button class="btn dark" id="ogGo">${href ? 'Open in Obsidian' : 'Open my vault'}</button>`}<button class="btn" id="ogDone">Close</button></div>`;
+    <div class="row" style="margin-top:18px">${inBrowser ? '' : `<button class="btn dark" id="ogGo">I added it · open in Obsidian</button>`}<button class="btn" id="ogDone">Close</button></div>`;
   $('#dlg').showModal();
-  const save = () => { try { localStorage.setItem('kairos-obsidian', JSON.stringify({ ...(web && !inBrowser ? { vault: $('#obsVault')?.value.trim() || web.name, sub: $('#obsSub')?.value.trim() || '' } : {}), ok: true })); } catch { /* private window */ } };
+  const save = () => { try { localStorage.setItem('kairos-obsidian-v2', JSON.stringify({ ...(web && !inBrowser ? { vault: $('#obsVault')?.value.trim() || web.name, sub: $('#obsSub')?.value.trim() || '' } : {}), ok: true })); } catch { /* private window */ } };
   if ($('#ogGo')) $('#ogGo').onclick = () => { save(); const rel = href ? (new URL(href).searchParams.get('file') || '') : ''; const target = web ? obsidianUrl(rel ? rel + '.md' : '') : (href || obsidianUrl('')); $('#dlg').close(); render(); location.href = target; };
-  $('#ogDone').onclick = () => { if (!inBrowser) save(); $('#dlg').close(); render(); };
+  $('#ogDone').onclick = () => { $('#dlg').close(); };
   if ($('#ogMove')) $('#ogMove').onclick = e => busy(e.currentTarget, async () => { try { await web.moveToFolder(); } catch (er) { if (er?.name !== 'AbortError') fail(er); } });
   if ($('#ogZip')) $('#ogZip').onclick = ev => { ev.preventDefault(); web.exportZip(); };
   if ($('#ogCopy')) $('#ogCopy').onclick = async ev => { ev.preventDefault(); try { await navigator.clipboard.writeText(folder); toast('Path copied'); } catch { toast(folder); } };
@@ -197,7 +197,7 @@ const views = {
     const s = await api('/status'); const j = s.journal;
     const free = !settings.hasApiKey;
     view.innerHTML = `
-      <div class="head"><div><h1>Overview</h1><p>${settings.web ? `Vault: ${esc(settings.vaultLabel)}.` : `Vault: <span class="mono">${esc(s.vault)}</span> · open it in Obsidian as a vault.`}</p>${obsidianBtn('', 'Open vault in Obsidian') ? `<div class="row" style="margin-top:10px">${obsidianBtn('', 'Open vault in Obsidian')}<span id="memBtn"></span><a href="#" class="sub" data-obs-setup style="align-self:center">Obsidian guide</a></div>` : ''}</div>
+      <div class="head"><div><h1>Overview</h1><p>${settings.web ? `Vault: ${esc(settings.vaultLabel)}.` : `Vault: <span class="mono">${esc(s.vault)}</span> · open it in Obsidian as a vault.`}</p>${obsidianBtn('', 'Open vault in Obsidian') ? `<div class="row" style="margin-top:10px">${obsidianBtn('', 'Open vault in Obsidian')}<span id="memBtn"></span><a href="#" class="sub" data-obs-setup style="align-self:center">Vault not found? Set it up</a></div>` : ''}</div>
         <div class="row"><button class="btn" data-go="journal">Log a trade</button><button class="btn dark" data-go="ask">Ask the ${settings.mode === 'team' ? 'team' : 'model'}</button></div></div>
       ${settings.web ? `<div class="banner info">Web version: running strategies trade on paper while this tab is open. For 24/7 paper trading and real money on Kraken, use the <a href="../tour#get">desktop app</a>.</div>` : ''}
       ${free ? `<div class="banner ${settings.freeAvailable ? 'info' : ''}">${settings.freeAvailable ? `You have <b>${Math.max(settings.freeLimit - settings.freeUsed, 0)} of ${settings.freeLimit}</b> free instructions (Ask or Analyse). After that, and for paper trading, add your own AI key in <a href="#team">Team</a>.` : `Connect your AI key in <a href="#team">Team</a> to use the models. Journaling works without it.`}</div>` : ''}
