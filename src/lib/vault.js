@@ -1,9 +1,10 @@
 // The vault is a plain folder of Markdown notes that Obsidian can open.
 import fs from 'node:fs';
+import * as S from './vault-starter.js';
 import path from 'node:path';
 import { parse, stringify } from './frontmatter.js';
 
-export const DIRS = ['Trades', 'Strategies', 'Psychology', 'Agents', 'Insights', 'Log', 'Templates', 'Attachments', 'Lessons', 'News', 'Chats'];
+export const DIRS = ['Trades', 'Strategies', 'Psychology', 'Agents', 'Insights', 'Log', 'Templates', 'Attachments', 'Lessons', 'Chats'];
 
 /* ---------- images (trade screenshots) ---------- */
 export const IMAGE_EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
@@ -374,16 +375,6 @@ Seeded from Kairos's paper test 3 (DOGE, PEPE, WIF, 8-15 Oct 2026) and the repla
 - A shock down is a warning, never a buy signal.
 `;
 
-const TILT = `---
-tags: [psychology, rules]
----
-
-# Anti-tilt rules
-
-- After 2 losses in a row, the day is over.
-- No trades outside my hours.
-- If the thesis says "it has to turn", I don't enter.
-`;
 
 export function resolveInVault(root, rel) {
   if (typeof rel !== 'string' || !rel || rel.includes('\0')) throw new Error('Invalid path');
@@ -404,7 +395,13 @@ export function initVault(root) {
     ['Templates/Trade.md', TEMPLATE_TRADE],
     ['Strategies/Range breakout.md', STRATEGY],
     ['Lessons/Range breakout.md', STRATEGY_LESSONS],
-    ['Psychology/Anti-tilt rules.md', TILT],
+    ['Start here.md', S.START_HERE],
+    ['Psychology/Anti-tilt rules.md', S.TILT_V2],
+    ['Psychology/Pre-trade checklist.md', S.CHECKLIST],
+    ['Templates/Daily review.md', S.DAILY],
+    ['Templates/Weekly review.md', S.WEEKLY],
+    ['Lessons/Your trades.md', S.MEMORY],
+    ['Insights/Paper tracks review.md', S.TRACKS_REVIEW],
     ['Strategies/Memecoin momentum.md', MEME],
     ['Lessons/Memecoin momentum.md', MEME_LESSONS],
     ['Strategies/Dip buyer.md', DIP_STRATEGY],
@@ -418,6 +415,8 @@ export function initVault(root) {
     const f = path.join(root, rel);
     if (!fs.existsSync(f)) fs.writeFileSync(f, content);
   }
+  // the first anti-tilt note, never edited, becomes the fuller version
+  try { const tf = path.join(root, 'Psychology/Anti-tilt rules.md'); if (parse(fs.readFileSync(tf, 'utf8')).body.trim() === S.TILT_V1_BODY) fs.writeFileSync(tf, S.TILT_V2); } catch { /* removed or renamed */ }
   // v2 strategies: upgrade a note only if the user never edited the original v1 text (its status is kept)
   for (const [rel, v2text, marks, fromVersion] of [
     ['Strategies/Range breakout.md', STRATEGY, ['Works best during European hours. Big losses come from entering before the candle closes.', 'take profit at 2R.']],

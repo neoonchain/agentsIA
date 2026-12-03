@@ -145,34 +145,15 @@ function obsidianGuide(href) {
   const web = window.__kairosWeb, p = obsPrefs() || {}, inBrowser = web && web.kind !== 'dir';
   const folder = web ? web.name : settings?.vaultPath;
   const step = (n, title, body) => `<div class="og-step"><span class="og-n">${n}</span><div><b>${title}</b><div class="sub">${body}</div></div></div>`;
-  $('#dlgTitle').textContent = 'Kairos + Obsidian';
-  $('#dlgBody').innerHTML = `<p style="margin-bottom:14px">Kairos writes everything as plain notes in a folder. Obsidian is a free app that opens that folder as a <b>vault</b>: you read, search, link and edit your trades there, and Kairos reads your edits back.</p>
-    <h3 class="og-h">Set it up once</h3>
-    ${step(1, 'Install Obsidian', 'Free, on Mac, Windows, Linux, iPhone and Android: <a href="https://obsidian.md/download" target="_blank" rel="noopener noreferrer">obsidian.md/download</a>.')}
+  $('#dlgTitle').textContent = 'Open in Obsidian';
+  $('#dlgBody').innerHTML = `<p class="sub" style="margin-bottom:6px">Your journal is a folder of notes. Obsidian (free) opens it as a vault.</p>
+    ${step(1, 'Install Obsidian', '<a href="https://obsidian.md/download" target="_blank" rel="noopener noreferrer">obsidian.md/download</a>')}
     ${inBrowser
-      ? step(2, 'Give your journal a real folder', `Right now it lives inside this browser, where Obsidian cannot see it. ${web.canPickFolder ? 'Click the button, make a <b>new folder</b> called <b>Kairos</b> (in Documents, for example) and select it: everything is copied there and Kairos uses it from now on.<div class="row" style="margin-top:10px"><button class="btn dark sm" id="ogMove">Move my journal to a folder</button></div>' : 'Moving it needs Chrome, Edge or Brave on a computer. Here you can <a href="#" id="ogZip">download it as a .zip</a>, unzip it and open that folder in Obsidian (a copy: it will not update).'}`)
-      : step(2, 'Your folder is ready', `Kairos already keeps everything in <b class="mono">${esc(folder || 'your vault folder')}</b>.${web ? '' : ' <a href="#" id="ogCopy">Copy the path</a>'}`)}
-    ${step(3, 'Open it in Obsidian', `In Obsidian: <b>Open folder as vault</b> (on the first screen, or <i>Open another vault</i> in the vault menu) and select <b class="mono">${esc(inBrowser ? 'Kairos' : folder || 'that folder')}</b>.`)}
-    ${step(4, 'Done', 'The Obsidian buttons in Kairos now open each note right there.')}
-    ${web && !inBrowser ? `<details class="og-adv"><summary>Is that folder inside a vault you already have?</summary><div class="form" style="grid-template-columns:1fr 1fr;margin-top:10px"><label>Obsidian vault name<input id="obsVault" value="${esc(p.vault || web.name)}"></label><label>Folder inside that vault<input id="obsSub" placeholder="(none: it is the vault)" value="${esc(p.sub || '')}"></label></div></details>` : ''}
-    <h3 class="og-h">What is in the vault</h3>
-    <div class="og-grid">
-      <div><b class="mono">Trades/</b><span>One note per trade: numbers on top, your thesis, psychology and what went well or wrong below. Edit it here or in Obsidian.</span></div>
-      <div><b class="mono">Lessons/Your trades.md</b><span>Your memory: the lesson of every trade and a profile that updates itself. The agents read it before each decision.</span></div>
-      <div><b class="mono">Strategies/</b><span>Each strategy's rules in plain words. Change them and the agents follow the new version.</span></div>
-      <div><b class="mono">rules.md</b><span>Your marks and limits (risk, daily loss, drawdown). Brake enforces them on every order.</span></div>
-      <div><b class="mono">Psychology/</b><span>Your anti-tilt rules. Read by every decision.</span></div>
-      <div><b class="mono">Insights/ · Chats/ · Log/</b><span>Analyses, your Ask conversations, and a daily log of what Kairos did.</span></div>
-    </div>
-    <h3 class="og-h">Get the most out of it</h3>
-    <ul class="og-tips">
-      <li><b>Write the "Went wrong" line every time.</b> One honest sentence is what turns into a lesson.</li>
-      <li><b>Tag your emotions</b> (#fomo, #revenge, #followed-plan): the memory counts what each one costs you.</li>
-      <li><b>Open Graph view</b> in Obsidian to see which trades, lessons and strategies link to each other.</li>
-      <li><b>Edit your profile</b> in Your trades.md when it is wrong: the agents read your version.</li>
-      <li><b>Search everything</b> with Cmd/Ctrl+Shift+F, e.g. every trade where you wrote "moved the stop".</li>
-    </ul>
-    <div class="row" style="margin-top:18px">${inBrowser ? '' : `<button class="btn dark" id="ogGo">${href ? 'Open in Obsidian' : 'Open my vault in Obsidian'}</button>`}<button class="btn" id="ogDone">Close</button></div>`;
+      ? step(2, 'Move your journal to a folder', web.canPickFolder ? 'Create a new folder called <b>Kairos</b> and select it.<div style="margin-top:8px"><button class="btn dark sm" id="ogMove">Choose the folder</button></div>' : 'Needs Chrome, Edge or Brave on a computer. Or <a href="#" id="ogZip">download a .zip</a> (a copy that will not update).')
+      : step(2, 'Your folder', `<b class="mono">${esc(folder || 'your vault folder')}</b>${web ? '' : ' · <a href="#" id="ogCopy">copy path</a>'}`)}
+    ${step(3, 'In Obsidian: Open folder as vault', `Select <b>${esc(inBrowser ? 'Kairos' : folder || 'that folder')}</b>, then open <b>Start here</b>.`)}
+    ${web && !inBrowser ? `<details class="og-adv"><summary>Folder inside another vault?</summary><div class="form" style="grid-template-columns:1fr 1fr;margin-top:10px"><label>Vault name<input id="obsVault" value="${esc(p.vault || web.name)}"></label><label>Folder inside it<input id="obsSub" placeholder="(none)" value="${esc(p.sub || '')}"></label></div></details>` : ''}
+    <div class="row" style="margin-top:18px">${inBrowser ? '' : `<button class="btn dark" id="ogGo">${href ? 'Open in Obsidian' : 'Open my vault'}</button>`}<button class="btn" id="ogDone">Close</button></div>`;
   $('#dlg').showModal();
   const save = () => { try { localStorage.setItem('kairos-obsidian', JSON.stringify({ ...(web && !inBrowser ? { vault: $('#obsVault')?.value.trim() || web.name, sub: $('#obsSub')?.value.trim() || '' } : {}), ok: true })); } catch { /* private window */ } };
   if ($('#ogGo')) $('#ogGo').onclick = () => { save(); const rel = href ? (new URL(href).searchParams.get('file') || '') : ''; const target = web ? obsidianUrl(rel ? rel + '.md' : '') : (href || obsidianUrl('')); $('#dlg').close(); render(); location.href = target; };
